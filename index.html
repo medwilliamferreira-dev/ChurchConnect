@@ -105,7 +105,7 @@ const WK=['dom','seg','ter','qua','qui','sex','sáb'];
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let me=null,tab='pregador',mes=new Date(new Date().getFullYear(),new Date().getMonth(),1),list=[];
 const parts=s=>{const[y,m,d]=s.split('-').map(Number);return{d,w:WK[new Date(y,m-1,d).getDay()]}};
-const row=e=>{const p=parts(e.data);return `<div class="row" data-id="${e.id}" style="cursor:pointer"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}</span></div><span class="tag ${e.status=='confirmado'?'ok':'pend'}">${e.status=='confirmado'?'Confirmado':'Pendente'}</span></div>`};
+const row=e=>{const p=parts(e.data);return `<div class="row" data-id="${e.id}" style="cursor:pointer"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}${e.acompanhante?' · Acomp.: '+esc(e.acompanhante):''}</span></div><span class="tag ${e.status=='confirmado'?'ok':'pend'}">${e.status=='confirmado'?'Confirmado':'Pendente'}</span></div>`};
 
 // login
 $('#fl').onsubmit=async ev=>{ev.preventDefault();$('#lb').disabled=true;$('#le').hidden=true;
@@ -160,21 +160,29 @@ $('#nm').onclick=()=>{mes=new Date(mes.getFullYear(),mes.getMonth()+1,1);escalas
 $('#nova').onclick=()=>edit(null);
 
 // formulário
-function edit(e){const n=!e;e=e||{data:iso(new Date()),tipo:tab,titulo:'',responsavel:'',status:'pendente',observacoes:''};
+function edit(e){const n=!e;e=e||{data:iso(new Date()),tipo:tab,titulo:'',responsavel:'',acompanhante:'',status:'pendente',observacoes:''};
  $('#fm').innerHTML=`<h2>${n?'Nova escala':'Editar escala'}</h2><p class="err" id="fe" hidden></p>
  <label class="field">Data<input type="date" id="f1" value="${e.data}" required></label>
  <label class="field">Tipo<select id="f2">${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${k==e.tipo?'selected':''}>${v}</option>`).join('')}</select></label>
  <label class="field">Título<input id="f3" value="${esc(e.titulo)}" placeholder="Ex.: Culto Divino" required></label>
- <label class="field">Responsável<input id="f4" value="${esc(e.responsavel)}" placeholder="Nome da pessoa" required></label>
+ <div style="margin-bottom:14px"><span class="lb">Responsável</span><button type="button" class="sel" id="f4b"></button></div>
+ <div id="aw" style="margin-bottom:14px"><span class="lb">Ancião acompanhante (opcional)</span><button type="button" class="sel" id="f7b"></button></div>
  <label class="field">Situação<select id="f5"><option value="pendente" ${e.status=='pendente'?'selected':''}>Pendente</option><option value="confirmado" ${e.status=='confirmado'?'selected':''}>Confirmado</option></select></label>
  <label class="field">Observações<textarea id="f6" rows="2">${esc(e.observacoes)}</textarea></label>
  <div class="acts"><button type="button" class="btn ghost" id="fc">Cancelar</button><button class="btn">Salvar</button></div>
  ${!n&&me.papel=='admin'?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir escala</button>':''}`;
  $('#md').hidden=false;const fail=m=>{$('#fe').textContent=m;$('#fe').hidden=false};
+ let resp=e.responsavel||'',acomp=e.acompanhante||'',guest=null;
+ const lb=()=>{$('#f4b').innerHTML=`<span>${resp?esc(resp):'Selecionar pessoa'}</span><span>›</span>`;$('#f7b').innerHTML=`<span>${acomp?esc(acomp):'Selecionar ancião'}</span><span>›</span>`};lb();
+ $('#f4b').onclick=()=>pickP(resp,(v,g)=>{resp=v;guest=g||null;lb()});
+ $('#f7b').onclick=()=>pickP(acomp,v=>{acomp=v;lb()},{eld:true});
+ const sy=()=>{$('#aw').hidden=$('#f2').value=='anciao'};$('#f2').onchange=sy;sy();
  $('#fc').onclick=()=>$('#md').hidden=true;
  if(!n&&me.papel=='admin')$('#fd').onclick=async()=>{if(!confirm('Excluir esta escala?'))return;const r=await sb.from('escalas').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');done()};
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
-  const v={data:$('#f1').value,tipo:$('#f2').value,titulo:$('#f3').value.trim(),responsavel:$('#f4').value.trim(),status:$('#f5').value,observacoes:$('#f6').value.trim()||null};
+  const v={data:$('#f1').value,tipo:$('#f2').value,titulo:$('#f3').value.trim(),responsavel:resp,acompanhante:$('#aw').hidden?null:(acomp||null),status:$('#f5').value,observacoes:$('#f6').value.trim()||null};
+  if(!v.responsavel)return fail('Escolha o responsável.');
+  if(guest&&!(cc||[]).some(c=>c.nome.toLowerCase()==resp.toLowerCase()))await sb.from('convidados').insert({nome:resp,igreja:guest.igreja});
   const r=n?await sb.from('escalas').insert(v):await sb.from('escalas').update(v).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar. Tente de novo.');
   tab=v.tipo;mes=new Date(+v.data.slice(0,4),+v.data.slice(5,7)-1,1);done()}}
@@ -274,4 +282,23 @@ function pick(opts,sel,done){
  draw();$('#pkq').oninput=draw;
  $('#pkl').onclick=e=>{const o=e.target.closest('.opt');if(!o)return;const v=o.dataset.v;sel.has(v)?sel.delete(v):sel.add(v);draw()};
  $('#pkok').onclick=()=>{d.remove();done()}}
+
+let pp=null,cc=null;
+async function pessoas(){if(!pp){const[a,b]=await Promise.all([sb.from('membros').select('nome,cargos').eq('categoria','membro').eq('ativo',true).order('nome'),sb.from('convidados').select('nome,igreja').order('nome')]);pp=a.error?[]:a.data;cc=b.error?[]:b.data}return pp}
+function pickP(cur,done,o){o=o||{};pp=null;
+ const d=document.createElement('div');d.className='pk';
+ d.innerHTML='<div class="pkb"><div class="pkh"><b>'+(o.eld?'Ancião acompanhante':'Selecionar pessoa')+'</b><button type="button" class="btn sm ghost" id="ppx">Fechar</button></div><input class="srch" id="ppq" placeholder="Buscar" autocomplete="off"><div id="ppl"></div></div>';
+ document.body.appendChild(d);
+ const end=(v,g)=>{d.remove();if(v!==undefined)done(v,g)};
+ const draw=async()=>{const M=await pessoas(),q=$('#ppq').value.toLowerCase();
+  let L=M.map(m=>({v:m.nome,s:(m.cargos||[]).join(', '),a:(m.cargos||[]).includes('Ancião')}));
+  L=o.eld?L.filter(x=>x.a):[...L.filter(x=>x.a),...L.filter(x=>!x.a),...cc.map(c=>({v:c.nome,s:'Convidado'+(c.igreja?' · '+c.igreja:'')}))];
+  const top=q?'':o.eld?`<div class="opt" data-c="1"><span class="rd ${cur?'':'on'}"></span>Nenhum</div>`:'<div class="opt" data-o="1"><span class="rd"></span>+ Novo convidado (outra igreja)</div>';
+  const R=L.filter(x=>x.v.toLowerCase().includes(q));
+  $('#ppl').innerHTML=top+R.map(x=>`<div class="opt" data-v="${esc(x.v)}"><span class="rd ${x.v==cur?'on':''}"></span><div><div>${esc(x.v)}</div>${x.s?`<small style="color:var(--mut)">${esc(x.s)}</small>`:''}</div></div>`).join('')+(R.length?'':`<p class="empty">${o.eld?'Nenhum ancião cadastrado. Marque o cargo Ancião em Membros.':'Ninguém encontrado.'}</p>`)};
+ draw();$('#ppq').oninput=draw;$('#ppx').onclick=()=>end();
+ $('#ppl').onclick=e=>{const x=e.target.closest('.opt');if(!x)return;
+  if(x.dataset.c)return end('');
+  if(x.dataset.o){$('#ppq').hidden=true;$('#ppl').innerHTML='<label class="field" style="margin-top:12px">Nome do convidado<input id="ppo" placeholder="Ex.: Pr. Marcos Almeida"></label><label class="field">Igreja de origem (opcional)<input id="ppi"></label><button type="button" class="btn full" id="ppy">Usar este convidado</button>';$('#ppo').focus();$('#ppy').onclick=()=>{const v=$('#ppo').value.trim();if(v)end(v,{igreja:$('#ppi').value.trim()||null})}}
+  else end(x.dataset.v)}}
 </script></body></html>
