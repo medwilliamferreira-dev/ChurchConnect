@@ -42,6 +42,12 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .tag.b{background:var(--soft);color:var(--blue)}
 .av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:13px;background:var(--soft);color:var(--blue);flex:none}
 .srch{width:100%;padding:12px 14px;border-radius:13px;border:1px solid var(--line);background:var(--card);font-size:16px;margin-bottom:12px}
+.sel{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:6px;padding:13px 14px;border-radius:13px;border:1px solid var(--line);background:var(--bg);font-size:16px;text-align:left;color:var(--ink)}
+.sel span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px}
+.pk{position:fixed;inset:0;z-index:30;background:var(--bg)}.pkb{max-width:520px;margin:0 auto;height:100%;display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top,0px)) 20px 0}
+.pkh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:18px}#pkl{overflow:auto;flex:1;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+.opt{display:flex;align-items:center;gap:14px;padding:15px 4px;border-top:1px solid var(--line);cursor:pointer}.opt:first-child{border-top:0}
+.rd{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center}.rd.on{border-color:var(--blue)}.rd.on:after{content:"";width:10px;height:10px;border-radius:50%;background:var(--blue)}
 .lb{font-size:13px;font-weight:500;color:var(--mut)}.cbs{display:grid;gap:10px;margin:8px 0 4px}
 .cbs label{display:flex;gap:10px;align-items:center;font-size:15px}.cbs input{width:20px;height:20px;margin:0}
 .bottom{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px))}
@@ -219,7 +225,7 @@ function editEv(e){const n=!e;e=e||{data:sel||iso(new Date()),hora:'',tipo:'cult
 
 // membros
 const CAT={membro:'Membros',visitante:'Visitantes',interessado:'Interessados',menor:'Menores'},SG={membro:'Membro',visitante:'Visitante',interessado:'Interessado',menor:'Menor'};
-const CARGOS=['Ancião','Diácono','Diaconisa','Secretário(a)','Tesoureiro(a)','Líder de departamento','Professor(a) da Escola Sabatina'];
+const CARGOS=['Ancião','Secretário da Igreja','Tesoureiro','Tesoureira','Secretário Associado','Diácono-chefe','Diaconisa-chefe','Diácono','Diaconisa','Diretor da Escola Sabatina','Diretor Associado da Escola Sabatina','Secretário da Escola Sabatina','Secretário Associado da Escola Sabatina','Diretor do Ministério Pessoal','Diretor do Ministério Jovem','Diretor do Ministério da Criança','Diretor do Ministério da Família','Diretora do Ministério da Mulher','Diretor do Ministério da Música','Diretor do Ministério da Comunicação','Diretor do Ministério da Saúde','Diretor de Mordomia Cristã','Diretor de Publicações','Diretor da Ação Solidária Adventista','Diretor do Clube de Desbravadores','Diretor Associado do Clube de Desbravadores','Diretor do Clube de Aventureiros','Diretor Associado do Clube de Aventureiros','Coordenador de Interessados','Coordenador de Recepção'];
 let mbs=[],mf='todos',mq='';
 async function membros(){
  $('#ml').innerHTML='<p class="empty">Carregando…</p>';
@@ -236,12 +242,11 @@ $('#mtabs').onclick=e=>{if(e.target.dataset.k){mf=e.target.dataset.k;dmb()}};
 $('#mq').oninput=e=>{mq=e.target.value;dmb()};
 $('#novom').onclick=()=>editM(null);
 function editM(e){const n=!e;e=e||{nome:'',telefone:'',categoria:'membro',cargos:[],ativo:true};
- const extra=(e.cargos||[]).filter(c=>!CARGOS.includes(c)).join(', ');
+ const opts=[...CARGOS,...(e.cargos||[]).filter(c=>!CARGOS.includes(c))],sel=new Set(e.cargos||[]);
  $('#fm').innerHTML=`<h2>${n?'Nova pessoa':'Editar cadastro'}</h2><p class="err" id="fe" hidden></p>
  <label class="field">Nome<input id="h1" value="${esc(e.nome)}" required></label>
  <label class="field">Categoria<select id="h2">${Object.keys(CAT).map(k=>`<option value="${k}" ${k==e.categoria?'selected':''}>${SG[k]}</option>`).join('')}</select></label>
- <div id="hc" style="margin-bottom:14px"><span class="lb">Cargos (opcional)</span><div class="cbs">${CARGOS.map(c=>`<label><input type="checkbox" value="${esc(c)}" ${(e.cargos||[]).includes(c)?'checked':''}>${esc(c)}</label>`).join('')}</div>
- <label class="field" style="margin:10px 0 0">Outro cargo<input id="h5" value="${esc(extra)}" placeholder="Separe por vírgula"></label></div>
+ <div id="hc" style="margin-bottom:14px"><span class="lb">Cargos (opcional)</span><button type="button" class="sel" id="hcb"></button></div>
  <label class="field"><span id="h3l"></span><input id="h3" type="tel" value="${esc(e.telefone)}"></label>
  ${n?'':`<label class="field">Situação<select id="h4"><option value="1" ${e.ativo?'selected':''}>Ativo</option><option value="0" ${e.ativo?'':'selected'}>Inativo</option></select></label>`}
  <div class="acts"><button type="button" class="btn ghost" id="fc">Cancelar</button><button class="btn">Salvar</button></div>
@@ -249,13 +254,24 @@ function editM(e){const n=!e;e=e||{nome:'',telefone:'',categoria:'membro',cargos
  $('#md').hidden=false;const fail=m=>{$('#fe').textContent=m;$('#fe').hidden=false},fim=()=>{$('#md').hidden=true;go('membros')};
  const sync=()=>{const c=$('#h2').value;$('#hc').hidden=c!='membro';$('#h3l').textContent=c=='menor'?'Telefone do responsável':'Telefone'};
  $('#h2').onchange=sync;sync();
+ const lab=()=>$('#hcb').innerHTML=`<span>${sel.size?esc(opts.filter(o=>sel.has(o)).join(', ')):'Selecionar cargos'}</span><span>›</span>`;lab();
+ $('#hcb').onclick=()=>pick(opts,sel,lab);
  $('#fc').onclick=()=>$('#md').hidden=true;
  if(!n&&me.papel=='admin')$('#fd').onclick=async()=>{if(!confirm('Excluir de vez? Para guardar o histórico, prefira marcar como Inativo.'))return;const r=await sb.from('membros').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
   const cat=$('#h2').value;let cg=[];
-  if(cat=='membro'){cg=$$('#hc .cbs input:checked').map(i=>i.value);cg.push(...$('#h5').value.split(',').map(x=>x.trim()).filter(Boolean))}
+  if(cat=='membro')cg=opts.filter(o=>sel.has(o));
   const v={nome:$('#h1').value.trim(),categoria:cat,cargos:[...new Set(cg)],telefone:$('#h3').value.trim()||null,ativo:n?true:$('#h4').value=='1'};
   const r=n?await sb.from('membros').insert(v):await sb.from('membros').update(v).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar. Tente de novo.');
   mf=v.ativo?'todos':'inativo';mq='';$('#mq').value='';fim()}}
+
+function pick(opts,sel,done){
+ const d=document.createElement('div');d.className='pk';
+ d.innerHTML='<div class="pkb"><div class="pkh"><b>Selecionar cargos</b><button type="button" class="btn sm" id="pkok">Concluído</button></div><input class="srch" id="pkq" placeholder="Buscar cargo" autocomplete="off"><div id="pkl"></div></div>';
+ document.body.appendChild(d);
+ const draw=()=>{const q=$('#pkq').value.toLowerCase();$('#pkl').innerHTML=opts.filter(o=>o.toLowerCase().includes(q)).map(o=>`<div class="opt" data-v="${esc(o)}"><span class="rd ${sel.has(o)?'on':''}"></span>${esc(o)}</div>`).join('')||'<p class="empty">Nenhum cargo encontrado.</p>'};
+ draw();$('#pkq').oninput=draw;
+ $('#pkl').onclick=e=>{const o=e.target.closest('.opt');if(!o)return;const v=o.dataset.v;sel.has(v)?sel.delete(v):sel.add(v);draw()};
+ $('#pkok').onclick=()=>{d.remove();done()}}
 </script></body></html>
