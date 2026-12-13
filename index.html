@@ -40,6 +40,8 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .cg button{border:0;background:none;height:44px;border-radius:12px;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink)}
 .cg button i{width:5px;height:5px;border-radius:50%;background:var(--blue)}.cg button i.n{background:none}.cg .td{background:var(--navy);color:#fff}.cg .td i{background:#fff}.cg .sl{outline:2px solid var(--blue)}
 .tag.b{background:var(--soft);color:var(--blue)}
+.lm{border-top:1px solid var(--line);padding-top:6px}.lm:first-child{border-top:0}.lbs{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 0 12px 60px}
+.mini{padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:600;color:var(--ink);text-decoration:none;cursor:pointer}
 .av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:13px;background:var(--soft);color:var(--blue);flex:none}
 .srch{width:100%;padding:12px 14px;border-radius:13px;border:1px solid var(--line);background:var(--card);font-size:16px;margin-bottom:12px}
 .sel{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:6px;padding:13px 14px;border-radius:13px;border:1px solid var(--line);background:var(--bg);font-size:16px;text-align:left;color:var(--ink)}
@@ -72,6 +74,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 <section class="page" id="v-inicio">
 <div class="hero"><small id="today"></small><h2 id="hello"></h2></div>
 <div class="g2"><div class="card stat"><span>Escalas do mês</span><b id="s1">–</b></div><div class="card stat"><span>Pendentes</span><b id="s2">–</b></div></div>
+<div class="card"><h3>Lembretes (próximos 7 dias)</h3><div id="lemb"></div></div>
 <div class="card"><h3>Próximas escalas</h3><div id="prox"></div></div>
 <div class="card"><h3>Próximos compromissos</h3><div id="prox2"></div></div></section>
 
@@ -110,7 +113,7 @@ const WK=['dom','seg','ter','qua','qui','sex','sáb'];
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let me=null,tab='pregador',mes=new Date(new Date().getFullYear(),new Date().getMonth(),1),list=[];
 const parts=s=>{const[y,m,d]=s.split('-').map(Number);return{d,w:WK[new Date(y,m-1,d).getDay()]}};
-const row=e=>{const p=parts(e.data);return `<div class="row" data-id="${e.id}" style="cursor:pointer"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}${e.acompanhante?' · Acomp.: '+esc(e.acompanhante):''}</span></div><span class="tag ${e.status=='confirmado'?'ok':'pend'}">${e.status=='confirmado'?'Confirmado':'Pendente'}</span></div>`};
+const row=e=>{const p=parts(e.data);return `<div class="row" data-id="${e.id}" style="cursor:pointer"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}${e.hora?' · '+hh(e.hora):''}${e.acompanhante?' · Acomp.: '+esc(e.acompanhante):''}</span></div><span class="tag ${e.status=='confirmado'?'ok':'pend'}">${e.status=='confirmado'?'Confirmado':'Pendente'}</span></div>`};
 
 // login
 $('#fl').onsubmit=async ev=>{ev.preventDefault();$('#lb').disabled=true;$('#le').hidden=true;
@@ -146,7 +149,8 @@ async function inicio(){
  $$('#prox .row').forEach(r=>r.onclick=()=>edit(p.data.find(x=>x.id==r.dataset.id)));
  const q=await sb.from('eventos').select('*').gte('data',iso(n)).order('data').order('hora').limit(4);
  $('#prox2').innerHTML=q.error?'<p class="empty">Não foi possível carregar.</p>':q.data.length?q.data.map(erow).join(''):'<p class="empty">Nenhum compromisso futuro.</p>';
- $$('#prox2 .row').forEach(r=>r.onclick=()=>editEv(q.data.find(x=>x.id==r.dataset.id)))}
+ $$('#prox2 .row').forEach(r=>r.onclick=()=>editEv(q.data.find(x=>x.id==r.dataset.id)));
+ lembretes()}
 
 async function escalas(){
  $('#mt').textContent=mes.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
@@ -168,6 +172,7 @@ $('#nova').onclick=()=>edit(null);
 function edit(e){const n=!e;e=e||{data:iso(new Date()),tipo:tab,titulo:'',responsavel:'',acompanhante:'',status:'pendente',observacoes:''};
  $('#fm').innerHTML=`<h2>${n?'Nova escala':'Editar escala'}</h2><p class="err" id="fe" hidden></p>
  <label class="field">Data<input type="date" id="f1" value="${e.data}" required></label>
+ <label class="field">Horário (opcional)<input type="time" id="f8" value="${hh(e.hora)}"></label>
  <label class="field">Tipo<select id="f2">${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${k==e.tipo?'selected':''}>${v}</option>`).join('')}</select></label>
  <label class="field">Título<input id="f3" value="${esc(e.titulo)}" placeholder="Ex.: Culto Divino" required></label>
  <div style="margin-bottom:14px"><span class="lb">Responsável</span><button type="button" class="sel" id="f4b"></button></div>
@@ -185,9 +190,9 @@ function edit(e){const n=!e;e=e||{data:iso(new Date()),tipo:tab,titulo:'',respon
  $('#fc').onclick=()=>$('#md').hidden=true;
  if(!n&&me.papel=='admin')$('#fd').onclick=async()=>{if(!confirm('Excluir esta escala?'))return;const r=await sb.from('escalas').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');done()};
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
-  const v={data:$('#f1').value,tipo:$('#f2').value,titulo:$('#f3').value.trim(),responsavel:resp,acompanhante:$('#aw').hidden?null:(acomp||null),status:$('#f5').value,observacoes:$('#f6').value.trim()||null};
+  const v={data:$('#f1').value,tipo:$('#f2').value,titulo:$('#f3').value.trim(),responsavel:resp,acompanhante:$('#aw').hidden?null:(acomp||null),hora:$('#f8').value||null,status:$('#f5').value,observacoes:$('#f6').value.trim()||null};
   if(!v.responsavel)return fail('Escolha o responsável.');
-  if(guest&&!(cc||[]).some(c=>c.nome.toLowerCase()==resp.toLowerCase()))await sb.from('convidados').insert({nome:resp,igreja:guest.igreja});
+  if(guest&&!(cc||[]).some(c=>c.nome.toLowerCase()==resp.toLowerCase()))await sb.from('convidados').insert({nome:resp,igreja:guest.igreja,telefone:guest.telefone});
   const r=n?await sb.from('escalas').insert(v):await sb.from('escalas').update(v).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar. Tente de novo.');
   tab=v.tipo;mes=new Date(+v.data.slice(0,4),+v.data.slice(5,7)-1,1);done()}}
@@ -260,7 +265,7 @@ function editM(e){const n=!e;e=e||{nome:'',telefone:'',categoria:'membro',cargos
  <label class="field">Nome<input id="h1" value="${esc(e.nome)}" required></label>
  <label class="field">Categoria<select id="h2">${Object.keys(CAT).map(k=>`<option value="${k}" ${k==e.categoria?'selected':''}>${SG[k]}</option>`).join('')}</select></label>
  <div id="hc" style="margin-bottom:14px"><span class="lb">Cargos (opcional)</span><button type="button" class="sel" id="hcb"></button></div>
- <label class="field"><span id="h3l"></span><input id="h3" type="tel" value="${esc(e.telefone)}"></label>
+ <label class="field"><span id="h3l"></span><input id="h3" type="tel" value="${esc(e.telefone)}" placeholder="+54 9 ... ou +55 ..."></label>
  ${n?'':`<label class="field">Situação<select id="h4"><option value="1" ${e.ativo?'selected':''}>Ativo</option><option value="0" ${e.ativo?'':'selected'}>Inativo</option></select></label>`}
  <div class="acts"><button type="button" class="btn ghost" id="fc">Cancelar</button><button class="btn">Salvar</button></div>
  ${!n&&me.papel=='admin'?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir cadastro</button>':''}`;
@@ -304,7 +309,7 @@ function pickP(cur,done,o){o=o||{};pp=null;
  draw();$('#ppq').oninput=draw;$('#ppx').onclick=()=>end();
  $('#ppl').onclick=e=>{const x=e.target.closest('.opt');if(!x)return;
   if(x.dataset.c)return end('');
-  if(x.dataset.o){$('#ppq').hidden=true;$('#ppl').innerHTML='<label class="field" style="margin-top:12px">Nome do convidado<input id="ppo" placeholder="Ex.: Pr. Marcos Almeida"></label><label class="field">Igreja de origem (opcional)<input id="ppi"></label><button type="button" class="btn full" id="ppy">Usar este convidado</button>';$('#ppo').focus();$('#ppy').onclick=()=>{const v=$('#ppo').value.trim();if(v)end(v,{igreja:$('#ppi').value.trim()||null})}}
+  if(x.dataset.o){$('#ppq').hidden=true;$('#ppl').innerHTML='<label class="field" style="margin-top:12px">Nome do convidado<input id="ppo" placeholder="Ex.: Pr. Marcos Almeida"></label><label class="field">Igreja de origem (opcional)<input id="ppi"></label><label class="field">Telefone (WhatsApp)<input id="ppt" placeholder="+54 9 ... ou +55 ..." type="tel" placeholder="Ex.: 380 4123456"></label><button type="button" class="btn full" id="ppy">Usar este convidado</button>';$('#ppo').focus();$('#ppy').onclick=()=>{const v=$('#ppo').value.trim();if(v)end(v,{igreja:$('#ppi').value.trim()||null,telefone:$('#ppt').value.trim()||null})}}
   else end(x.dataset.v)}}
 
 // relatórios
@@ -337,4 +342,26 @@ async function rmes(){
  $('#rc').innerHTML=`<div class="bar"><div class="mn"><button data-mv="-1" aria-label="Mês anterior">‹</button><h2>${rm.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}</h2><button data-mv="1" aria-label="Próximo mês">›</button></div></div>
  <div class="g2"><div class="card stat"><span>Cultos</span><b>${c('culto')}</b></div><div class="card stat"><span>Reuniões</span><b>${c('reuniao')}</b></div><div class="card stat"><span>Eventos</span><b>${c('evento')}</b></div><div class="card stat"><span>Escalas confirmadas</span><b>${S.filter(s=>s.status=='confirmado').length}/${S.length}</b></div></div>
  <div class="card"><h3>Compromissos do mês</h3>${E.length?E.map(erow).join(''):'<p class="empty">Nenhum compromisso neste mês.</p>'}</div>`}
+
+// lembretes
+const dd=s=>{const[y,m,d]=s.split('-').map(Number),b=new Date();b.setHours(0,0,0,0);return Math.round((new Date(y,m-1,d)-b)/864e5)};
+const norm=t=>{if(/^\s*\+\s*55/.test(t||''))return (t||'').replace(/\D/g,'');let d=(t||'').replace(/\D/g,'').replace(/^0+/,'');if(!d)return '';if(d.startsWith('54'))d=d.slice(2);d=d.replace(/^0+/,'');
+ if(d.length==12){for(const k of [2,3,4]){if(d.slice(k,k+2)=='15'){d=d.slice(0,k)+d.slice(k+2);break}}}
+ if(d.length==10)d='9'+d;return '54'+d};
+function gcal(e,dia){const f=x=>x.getFullYear()+String(x.getMonth()+1).padStart(2,'0')+String(x.getDate()).padStart(2,'0');let dt;
+ if(e.hora){const[H,M]=e.hora.split(':').map(Number),a=new Date(dia.getFullYear(),dia.getMonth(),dia.getDate(),H,M),b=new Date(a.getTime()+36e5),g=x=>f(x)+'T'+String(x.getHours()).padStart(2,'0')+String(x.getMinutes()).padStart(2,'0')+'00';dt=g(a)+'/'+g(b)}
+ else dt=f(dia)+'/'+f(new Date(dia.getFullYear(),dia.getMonth(),dia.getDate()+1));
+ return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(e.titulo)+'&dates='+dt+'&details='+encodeURIComponent('Responsável: '+e.responsavel)+'&location='+encodeURIComponent('IASD La Rioja')}
+function lrow(e,tel){const w=norm(tel),es=w.startsWith('54'),n=dd(e.data),p=parts(e.data),[y,mo,d]=e.data.split('-').map(Number),dia=new Date(y,mo-1,d);
+ const L=dia.toLocaleDateString(es?'es-AR':'pt-BR',{weekday:'long',day:'numeric',month:'long'}),hot=n==7||n==1,hr=e.hora?(es?' a las ':' às ')+hh(e.hora):'',pp=!es&&/^(segunda|terça|quarta|quinta|sexta)/.test(L)?'na':'no';
+ const quando=n==0?'hoje':n==1?'amanhã':'em '+n+' dias',nome=e.responsavel.replace(/^(pr\.?|pastor|anc\.?|diác\.?)\s+/i,'').split(' ')[0];
+ const msg=es?`¡Paz del Señor, ${nome}! Estás escalado(a) en "${e.titulo}" el ${L}${hr}, en la IASD La Rioja. ¿Puedes confirmar tu presencia? 🙏\n\nAgrega a tu Google Calendar: ${gcal(e,dia)}`:`Paz do Senhor, ${nome}! Você está escalado(a) em "${e.titulo}" ${pp} ${L}${hr}, na IASD La Rioja. Pode confirmar sua presença? 🙏\n\nAdicione ao seu Google Agenda: ${gcal(e,dia)}`;
+ return `<div class="lm"><div class="row" style="border:0;padding-bottom:8px"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}${hr}</span></div><span class="tag ${hot?'pend':'b'}">${hot?'Hora de lembrar':quando}</span></div><div class="lbs">${w?`<a class="mini" target="_blank" rel="noopener" href="https://wa.me/${w}?text=${encodeURIComponent(msg).replace(/'/g,'%27')}">WhatsApp</a>`:'<span class="mini" style="color:var(--mut)">Sem telefone</span>'}${e.status!='confirmado'?`<button class="mini" data-ok="${e.id}">Marcar confirmado</button>`:'<span class="tag ok">Confirmado</span>'}</div></div>`}
+async function lembretes(){
+ const a=new Date(),b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+7);
+ const[r,m,c]=await Promise.all([sb.from('escalas').select('*').gte('data',iso(a)).lte('data',iso(b)).order('data').order('hora'),sb.from('membros').select('nome,telefone'),sb.from('convidados').select('nome,telefone')]);
+ if(r.error){$('#lemb').innerHTML='<p class="empty">Não foi possível carregar.</p>';return}
+ const T={};[...(m.data||[]),...(c.data||[])].forEach(x=>{if(x.telefone)T[x.nome.toLowerCase()]=x.telefone});
+ $('#lemb').innerHTML=r.data.length?r.data.map(e=>lrow(e,T[e.responsavel.toLowerCase()])).join(''):'<p class="empty">Nenhuma escala nos próximos 7 dias.</p>';
+ $$('#lemb [data-ok]').forEach(b=>b.onclick=async()=>{b.disabled=true;await sb.from('escalas').update({status:'confirmado'}).eq('id',b.dataset.ok);lembretes()})}
 </script></body></html>
