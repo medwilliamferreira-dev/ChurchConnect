@@ -61,6 +61,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .bottom button{font-size:10px;letter-spacing:-.01em}
 .it{border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;display:grid;gap:8px}.it .r2{display:grid;grid-template-columns:110px 1fr;gap:8px}
 .fi{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:14px;z-index:40;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 </style></head><body>
 
 <section id="login"><form class="lg" id="fl">
@@ -80,7 +81,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 <div class="card"><h3>Lembretes (próximos 7 dias)</h3><div id="lemb"></div></div>
 <div class="card"><h3>Próximas escalas</h3><div id="prox"></div></div>
 <div class="card"><h3>Próximos compromissos</h3><div id="prox2"></div></div>
-<p class="lb" style="text-align:center">Versão v4 · 13 dez</p></section>
+<p class="lb" style="text-align:center">Versão v5 · 13 dez</p></section>
 
 <section class="page" id="v-escalas" hidden>
 <div class="bar"><div class="mn"><button id="pm" aria-label="Mês anterior">‹</button><h2 id="mt"></h2><button id="nm" aria-label="Próximo mês">›</button></div><button class="btn sm" id="nova">+ Nova</button></div>
@@ -191,7 +192,7 @@ function edit(e){const n=!e;e=e||{data:iso(new Date()),tipo:tab,titulo:'',respon
  <label class="field">Observações<textarea id="f6" rows="2">${esc(e.observacoes)}</textarea></label>
  <div class="acts"><button type="button" class="btn ghost" id="fc">Cancelar</button><button class="btn">Salvar</button></div>
  ${!n&&me.papel=='admin'?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir escala</button>':''}`;
- $('#md').hidden=false;const fail=m=>{$('#fe').textContent=m;$('#fe').hidden=false};
+ $('#md').hidden=false;const fail=m=>{$('#fe').textContent=m;$('#fe').hidden=false;$('#fe').scrollIntoView({block:'center'})};
  let resp=e.responsavel||'',acomp=e.acompanhante||'',guest=null;
  const lb=()=>{$('#f4b').innerHTML=`<span>${resp?esc(resp):'Selecionar pessoa'}</span><span>›</span>`;$('#f7b').innerHTML=`<span>${acomp?esc(acomp):'Selecionar ancião'}</span><span>›</span>`};lb();
  $('#f4b').onclick=()=>pickP(resp,(v,g)=>{resp=v;guest=g||null;lb()});
@@ -204,9 +205,10 @@ function edit(e){const n=!e;e=e||{data:iso(new Date()),tipo:tab,titulo:'',respon
   if(!v.responsavel)return fail('Escolha o responsável.');
   if(guest&&!(cc||[]).some(c=>c.nome.toLowerCase()==resp.toLowerCase()))await sb.from('convidados').insert({nome:resp,igreja:guest.igreja,telefone:guest.telefone});
   const r=n?await sb.from('escalas').insert(v):await sb.from('escalas').update(v).eq('id',e.id);
-  if(r.error)return fail('Não foi possível salvar. Tente de novo.');
-  tab=v.tipo;mes=new Date(+v.data.slice(0,4),+v.data.slice(5,7)-1,1);done()}}
-function done(){$('#md').hidden=true;go('escalas')}
+  if(r.error)return fail('Não foi possível salvar: '+(r.error.message||'erro desconhecido'));
+  tab=v.tipo;mes=new Date(+v.data.slice(0,4),+v.data.slice(5,7)-1,1);done('Escala salva')}}
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
+function done(t){$('#md').hidden=true;go('escalas');toast(t||'Pronto')}
 $('#md').onclick=e=>{if(e.target.id=='md')$('#md').hidden=true};
 
 // agenda
