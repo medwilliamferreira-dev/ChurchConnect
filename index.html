@@ -40,6 +40,10 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .cg button{border:0;background:none;height:44px;border-radius:12px;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink)}
 .cg button i{width:5px;height:5px;border-radius:50%;background:var(--blue)}.cg button i.n{background:none}.cg .td{background:var(--navy);color:#fff}.cg .td i{background:#fff}.cg .sl{outline:2px solid var(--blue)}
 .tag.b{background:var(--soft);color:var(--blue)}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:13px;background:var(--soft);color:var(--blue);flex:none}
+.srch{width:100%;padding:12px 14px;border-radius:13px;border:1px solid var(--line);background:var(--card);font-size:16px;margin-bottom:12px}
+.lb{font-size:13px;font-weight:500;color:var(--mut)}.cbs{display:grid;gap:10px;margin:8px 0 4px}
+.cbs label{display:flex;gap:10px;align-items:center;font-size:15px}.cbs input{width:20px;height:20px;margin:0}
 .bottom{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px))}
 .bottom button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;font-size:11px;font-weight:500;color:var(--mut);background:none;border:0}.bottom .act{color:var(--blue)}
 .modal{position:fixed;inset:0;background:rgba(10,24,48,.45);display:flex;align-items:flex-end;justify-content:center;z-index:10}
@@ -72,11 +76,17 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 <section class="page" id="v-agenda" hidden>
 <div class="bar"><div class="mn"><button id="apm" aria-label="Mês anterior">‹</button><h2 id="am"></h2><button id="anm" aria-label="Próximo mês">›</button></div><button class="btn sm" id="novoev">+ Novo</button></div>
 <div class="card" id="cal"></div><div class="card"><h3 id="at">Compromissos do mês</h3><div id="al"></div></div></section>
+
+<section class="page" id="v-membros" hidden>
+<div class="bar"><h2 id="mn"></h2><button class="btn sm" id="novom">+ Novo</button></div>
+<input class="srch" id="mq" placeholder="Buscar por nome" autocomplete="off">
+<div class="seg" id="mtabs"></div><div class="card" id="ml"></div></section>
 </div>
 
 <nav class="bottom"><button data-v="inicio"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
 <button data-v="escalas"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>Escalas</button>
-<button data-v="agenda"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Agenda</button></nav>
+<button data-v="agenda"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Agenda</button>
+<button data-v="membros"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2 .7 3.5 2.6 3.5 5.7"/></svg>Membros</button></nav>
 <div class="modal" id="md" hidden><form id="fm"></form></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -108,11 +118,11 @@ async function enter(u){
  go(location.hash.slice(1)||'inicio')}
 
 // navegação
-function go(v){if(!['escalas','agenda'].includes(v))v='inicio';location.hash=v;
- ['inicio','escalas','agenda'].forEach(k=>$('#v-'+k).hidden=k!=v);
- $('#ttl').textContent={inicio:'Início',escalas:'Escalas',agenda:'Agenda'}[v];
+function go(v){if(!['escalas','agenda','membros'].includes(v))v='inicio';location.hash=v;
+ ['inicio','escalas','agenda','membros'].forEach(k=>$('#v-'+k).hidden=k!=v);
+ $('#ttl').textContent={inicio:'Início',escalas:'Escalas',agenda:'Agenda',membros:'Membros'}[v];
  $$('.bottom button').forEach(b=>b.classList.toggle('act',b.dataset.v==v));
- ({inicio,escalas,agenda})[v]()}
+ ({inicio,escalas,agenda,membros})[v]()}
 $$('.bottom button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 
 async function inicio(){
@@ -206,4 +216,46 @@ function editEv(e){const n=!e;e=e||{data:sel||iso(new Date()),hora:'',tipo:'cult
   const r=n?await sb.from('eventos').insert(v):await sb.from('eventos').update(v).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar. Tente de novo.');
   am=new Date(+v.data.slice(0,4),+v.data.slice(5,7)-1,1);sel=null;fim()}}
+
+// membros
+const CAT={membro:'Membros',visitante:'Visitantes',interessado:'Interessados',menor:'Menores'},SG={membro:'Membro',visitante:'Visitante',interessado:'Interessado',menor:'Menor'};
+const CARGOS=['Ancião','Diácono','Diaconisa','Secretário(a)','Tesoureiro(a)','Líder de departamento','Professor(a) da Escola Sabatina'];
+let mbs=[],mf='todos',mq='';
+async function membros(){
+ $('#ml').innerHTML='<p class="empty">Carregando…</p>';
+ const r=await sb.from('membros').select('*').order('nome');
+ if(r.error){$('#ml').innerHTML='<p class="empty">Não foi possível carregar os membros.</p>';return}
+ mbs=r.data;dmb()}
+function dmb(){
+ $('#mtabs').innerHTML=[['todos','Todos'],...Object.entries(CAT),['inativo','Inativos']].map(([k,v])=>`<button data-k="${k}" class="${k==mf?'on':''}">${v}</button>`).join('');
+ const q=mq.toLowerCase(),L=mbs.filter(m=>(mf=='inativo'?!m.ativo:(m.ativo&&(mf=='todos'||m.categoria==mf)))&&m.nome.toLowerCase().includes(q));
+ $('#mn').textContent=L.length+(L.length==1?' pessoa':' pessoas');
+ $('#ml').innerHTML=L.length?L.map(m=>`<div class="row" data-id="${m.id}" style="cursor:pointer"><span class="av">${esc(m.nome.split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div class="t"><b>${esc(m.nome)}</b><span>${[esc(m.telefone),esc((m.cargos||[]).join(', '))].filter(Boolean).join(' · ')||'Sem telefone'}</span></div><span class="tag ${m.categoria=='menor'?'pend':'b'}">${SG[m.categoria]}</span></div>`).join(''):'<p class="empty">Ninguém encontrado.</p>';
+ $$('#ml .row').forEach(r=>r.onclick=()=>editM(mbs.find(x=>x.id==r.dataset.id)))}
+$('#mtabs').onclick=e=>{if(e.target.dataset.k){mf=e.target.dataset.k;dmb()}};
+$('#mq').oninput=e=>{mq=e.target.value;dmb()};
+$('#novom').onclick=()=>editM(null);
+function editM(e){const n=!e;e=e||{nome:'',telefone:'',categoria:'membro',cargos:[],ativo:true};
+ const extra=(e.cargos||[]).filter(c=>!CARGOS.includes(c)).join(', ');
+ $('#fm').innerHTML=`<h2>${n?'Nova pessoa':'Editar cadastro'}</h2><p class="err" id="fe" hidden></p>
+ <label class="field">Nome<input id="h1" value="${esc(e.nome)}" required></label>
+ <label class="field">Categoria<select id="h2">${Object.keys(CAT).map(k=>`<option value="${k}" ${k==e.categoria?'selected':''}>${SG[k]}</option>`).join('')}</select></label>
+ <div id="hc" style="margin-bottom:14px"><span class="lb">Cargos (opcional)</span><div class="cbs">${CARGOS.map(c=>`<label><input type="checkbox" value="${esc(c)}" ${(e.cargos||[]).includes(c)?'checked':''}>${esc(c)}</label>`).join('')}</div>
+ <label class="field" style="margin:10px 0 0">Outro cargo<input id="h5" value="${esc(extra)}" placeholder="Separe por vírgula"></label></div>
+ <label class="field"><span id="h3l"></span><input id="h3" type="tel" value="${esc(e.telefone)}"></label>
+ ${n?'':`<label class="field">Situação<select id="h4"><option value="1" ${e.ativo?'selected':''}>Ativo</option><option value="0" ${e.ativo?'':'selected'}>Inativo</option></select></label>`}
+ <div class="acts"><button type="button" class="btn ghost" id="fc">Cancelar</button><button class="btn">Salvar</button></div>
+ ${!n&&me.papel=='admin'?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir cadastro</button>':''}`;
+ $('#md').hidden=false;const fail=m=>{$('#fe').textContent=m;$('#fe').hidden=false},fim=()=>{$('#md').hidden=true;go('membros')};
+ const sync=()=>{const c=$('#h2').value;$('#hc').hidden=c!='membro';$('#h3l').textContent=c=='menor'?'Telefone do responsável':'Telefone'};
+ $('#h2').onchange=sync;sync();
+ $('#fc').onclick=()=>$('#md').hidden=true;
+ if(!n&&me.papel=='admin')$('#fd').onclick=async()=>{if(!confirm('Excluir de vez? Para guardar o histórico, prefira marcar como Inativo.'))return;const r=await sb.from('membros').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
+ $('#fm').onsubmit=async ev=>{ev.preventDefault();
+  const cat=$('#h2').value;let cg=[];
+  if(cat=='membro'){cg=$$('#hc .cbs input:checked').map(i=>i.value);cg.push(...$('#h5').value.split(',').map(x=>x.trim()).filter(Boolean))}
+  const v={nome:$('#h1').value.trim(),categoria:cat,cargos:[...new Set(cg)],telefone:$('#h3').value.trim()||null,ativo:n?true:$('#h4').value=='1'};
+  const r=n?await sb.from('membros').insert(v):await sb.from('membros').update(v).eq('id',e.id);
+  if(r.error)return fail('Não foi possível salvar. Tente de novo.');
+  mf=v.ativo?'todos':'inativo';mq='';$('#mq').value='';fim()}}
 </script></body></html>
