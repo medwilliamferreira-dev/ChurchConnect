@@ -166,10 +166,19 @@ $('#fl').onsubmit=async ev=>{ev.preventDefault();$('#lb').disabled=true;$('#le')
 sb.auth.onAuthStateChange((_e,s)=>{s?enter(s.user):leave()});
 function leave(){me=null;$('#app').hidden=true;$('#login').hidden=false;$('#pw').value=''}
 async function enter(u){
- const{data}=await sb.from('profiles').select('nome,papel').eq('id',u.id).maybeSingle();
- me={id:u.id,nome:(data&&data.nome)||u.email.split('@')[0],papel:(data&&data.papel)||'anciao'};
- const ig=await sb.from('igrejas').select('nome').maybeSingle();me.igreja=(ig.data&&ig.data.nome)||'';
- if(!ig.error&&!me.igreja){await sb.auth.signOut();$('#le').textContent='Sua conta ainda não foi liberada para uma igreja. Fale com o administrador.';$('#le').hidden=false;return}
+ const{data,error}=await sb.from('profiles').select('nome,papel,igreja_id').eq('id',u.id).maybeSingle();
+ if(error||!data||!data.igreja_id){
+  await sb.auth.signOut();
+  $('#le').textContent='Sua conta ainda não foi vinculada a uma igreja. Fale com o administrador.';
+  $('#le').hidden=false;return;
+ }
+ const ig=await sb.from('igrejas').select('id,nome,ativo').eq('id',data.igreja_id).maybeSingle();
+ if(ig.error||!ig.data||!ig.data.ativo){
+  await sb.auth.signOut();
+  $('#le').textContent='Sua igreja não está disponível ou sua conta não foi liberada. Fale com o administrador.';
+  $('#le').hidden=false;return;
+ }
+ me={id:u.id,nome:data.nome||u.email.split('@')[0],papel:data.papel,igreja_id:data.igreja_id,igreja:ig.data.nome};
  $('#login').hidden=true;$('#app').hidden=false;
  hello();
  go(location.hash.slice(1)||'inicio')}
