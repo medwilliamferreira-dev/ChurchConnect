@@ -91,6 +91,10 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
 #login .lg2{display:flex;width:fit-content;margin:0 auto;border-radius:999px;background:#eef2f8;border:1px solid #d8e0ec}
 #login .lg2 button{padding:9px 28px;border-radius:999px;color:#14233a;font-weight:600;font-size:15px}#login .lg2 button.on{background:#0f2a4a;color:#fff}
 #login .vs{position:relative;margin:22px 0 0;text-align:center;font-style:italic;color:#e9eef8;font-size:16px}#login .vs small{font-size:13px;opacity:.85}
+
+ #recovery{min-height:100vh;background:linear-gradient(160deg,#0a1d38,#1d4d86);display:grid;place-items:center;padding:24px;color:var(--ink)}
+ #recovery .lg{width:100%;max-width:400px;background:#fff;border-radius:26px;padding:30px 26px;box-shadow:0 24px 60px rgba(0,0,0,.28)}
+ #recovery h1{text-align:center;margin:0;font-size:23px}#recovery p{color:var(--mut);font-size:14px}
 </style></head><body>
 
 <section id="login">
@@ -110,6 +114,8 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
 </form>
 <p class="vs">“Até aqui nos ajudou o Senhor.”<br><small>1 Samuel 7:12</small></p>
 </section>
+
+<section id="recovery" hidden><form class="lg" id="rf"><h1>Definir nova senha</h1><p>Crie uma senha nova para acessar o SGA.</p><p class="err" id="re" hidden></p><label class="field">Nova senha<input id="rp" type="password" minlength="8" autocomplete="new-password" required></label><label class="field">Confirmar nova senha<input id="rc" type="password" minlength="8" autocomplete="new-password" required></label><button class="btn full" id="rs" type="submit">Salvar nova senha</button></form></section>
 
 <div id="app" hidden><div class="main">
 <header class="top"><h1 id="ttl"></h1></header>
@@ -163,9 +169,26 @@ const row=e=>{const p=parts(e.data);return `<div class="row" data-id="${e.id}" s
 $('#fl').onsubmit=async ev=>{ev.preventDefault();$('#lb').disabled=true;$('#le').hidden=true;
  const{error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
  $('#lb').disabled=false;if(error){$('#le').textContent='E-mail ou senha incorretos.';$('#le').hidden=false}};
-sb.auth.onAuthStateChange((_e,s)=>{s?enter(s.user):leave()});
-function leave(){me=null;$('#app').hidden=true;$('#login').hidden=false;$('#pw').value=''}
+let recoveryMode=false;
+sb.auth.onAuthStateChange((event,s)=>{
+ if(event==='PASSWORD_RECOVERY'){
+  recoveryMode=true;$('#login').hidden=true;$('#app').hidden=true;$('#recovery').hidden=false;return;
+ }
+ if(recoveryMode)return;
+ s?enter(s.user):leave();
+});
+$('#rf').onsubmit=async ev=>{
+ ev.preventDefault();$('#re').hidden=true;
+ if($('#rp').value.length<8||$('#rp').value!==$('#rc').value){$('#re').textContent='As senhas devem ser iguais e ter pelo menos 8 caracteres.';$('#re').hidden=false;return;}
+ $('#rs').disabled=true;
+ const{error}=await sb.auth.updateUser({password:$('#rp').value});
+ $('#rs').disabled=false;
+ if(error){$('#re').textContent='Não foi possível alterar a senha: '+error.message;$('#re').hidden=false;return;}
+ recoveryMode=false;$('#recovery').hidden=true;$('#login').hidden=false;$('#le').textContent='Senha alterada com sucesso. Entre com sua nova senha.';$('#le').hidden=false;$('#pw').value='';$('#rp').value='';$('#rc').value='';await sb.auth.signOut();
+};
+function leave(){me=null;$('#app').hidden=true;if(!recoveryMode){$('#recovery').hidden=true;$('#login').hidden=false;}$('#pw').value=''}
 async function enter(u){
+ if(recoveryMode)return;
  const{data,error}=await sb.from('profiles').select('nome,papel,igreja_id').eq('id',u.id).maybeSingle();
  if(error||!data||!data.igreja_id){
   await sb.auth.signOut();
