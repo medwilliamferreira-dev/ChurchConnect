@@ -97,7 +97,7 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
 <svg class="deco" viewBox="0 0 400 800" preserveAspectRatio="none" aria-hidden="true"><path d="M0 90C40 30 120 0 190-10" stroke="#d9ad5b" stroke-width="3" fill="none" vector-effect="non-scaling-stroke"/><path d="M-10 140C60 60 150 20 260-5" stroke="#1d4d86" stroke-width="26" fill="none" opacity=".55" vector-effect="non-scaling-stroke"/><path d="M400 690C330 765 220 800 110 812" stroke="#d9ad5b" stroke-width="3" fill="none" vector-effect="non-scaling-stroke"/></svg>
 <div class="hd"><img class="lgo" src="logo.png" alt="" onerror="this.remove()"><div class="sga">SGA</div>
 <div class="gl"><i></i><span>Sistema de Gerenciamento de Anciãos</span><i></i></div>
-<div class="gl g"><i></i><span>IASD LA RIOJA SUR</span><i></i></div></div>
+</div>
 <form class="lg" id="fl">
 <div class="mk"><svg class="i" style="width:30px;height:30px" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2 .7 3.5 2.6 3.5 5.7"/></svg></div>
 <h1>Bem-vindo ao SGA</h1><p>Acesse sua conta para continuar</p>
@@ -120,7 +120,7 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
 <div class="card"><h3>Lembretes (próximos 7 dias)</h3><div id="lemb"></div></div>
 <div class="card"><h3>Próximas escalas</h3><div id="prox"></div></div>
 <div class="card"><h3>Próximos compromissos</h3><div id="prox2"></div></div>
-<p class="lb" style="text-align:center">Versão v9 · 14 dez</p></section>
+<p class="lb" style="text-align:center">Versão v10 · 14 dez</p></section>
 
 <section class="page" id="v-escalas" hidden>
 <div class="bar"><div class="mn"><button id="pm" aria-label="Mês anterior">‹</button><h2 id="mt"></h2><button id="nm" aria-label="Próximo mês">›</button></div><button class="btn sm" id="nova">+ Nova</button></div>
@@ -397,7 +397,7 @@ function lrow(e,tel){const w=norm(tel),es=w.startsWith('54'),n=dd(e.data),p=part
  const quando=n==0?'hoje':n==1?'amanhã':'em '+n+' dias',nome=e.responsavel.replace(/^(pr\.?|pastor|anc\.?|diác\.?)\s+/i,'').split(' ')[0];
  const dn=dia.toLocaleDateString(es?'es-AR':'pt-BR',{weekday:'long'}),dpt=/^(sábado|domingo)/.test(dn)?'deste':'desta',lk=gcal(e,dia);
  const ac=e.tipo=='pregador'?['na pregação','la predicación']:e.tipo=='anciao'?['na direção do culto','la dirección del culto']:['em "'+e.titulo+'"','"'+e.titulo+'"'];
- const msg=es?`¡Hola, ${nome}!\n\nNos comunicamos con vos para confirmar tu participación en ${ac[1]} de este ${dn} durante el culto en la IASD La Rioja Sur.\n\nTe compartimos el enlace del evento en Google Calendar con toda la información:\n\n📅 ${lk}\n\n¡Muchas gracias! ¡Dios te bendiga! 🙏`:`Olá, ${nome}!\n\nEntramos em contato para confirmar a sua participação ${ac[0]} ${dpt} ${dn} durante o culto na IASD La Rioja Sur.\n\nCompartilhamos o link do evento no Google Agenda com todas as informações:\n\n📅 ${lk}\n\nMuito obrigado! Deus abençoe! 🙏`;MSGS[e.id]=msg;
+ const msg=es?`¡Hola, ${nome}!\n\nNos comunicamos con vos para confirmar tu participación en ${ac[1]} de este ${dn} durante el culto.\n\nTe compartimos el enlace del evento en Google Calendar con toda la información:\n\n📅 ${lk}\n\n¡Muchas gracias! ¡Dios te bendiga! 🙏`:`Olá, ${nome}!\n\nEntramos em contato para confirmar a sua participação ${ac[0]} ${dpt} ${dn} durante o culto.\n\nCompartilhamos o link do evento no Google Agenda com todas as informações:\n\n📅 ${lk}\n\nMuito obrigado! Deus abençoe! 🙏`;MSGS[e.id]=msg;
  return `<div class="lm"><div class="row" style="border:0;padding-bottom:8px"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}${hr}</span></div><span class="tag ${hot?'pend':'b'}">${hot?'Hora de lembrar':quando}</span></div><div class="lbs">${w?`<a class="mini" target="_blank" rel="noopener" href="https://wa.me/${w}?text=${encodeURIComponent(msg).replace(/'/g,'%27')}">WhatsApp</a>`:'<span class="mini" style="color:var(--mut)">Sem telefone</span>'}<button class="mini" data-cp="${e.id}">Copiar mensagem</button>${e.status!='confirmado'?`<button class="mini" data-ok="${e.id}">Marcar confirmado</button>`:'<span class="tag ok">Confirmado</span>'}</div></div>`}
 async function lembretes(){
  const a=new Date(),b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+7);
@@ -568,7 +568,7 @@ Próximo mês = Mes siguiente
 Excluir esta escala? = ¿Eliminar esta escala?
 Excluir este compromisso? = ¿Eliminar este compromiso?
 Excluir de vez? Para guardar o histórico, prefira marcar como Inativo. = ¿Eliminar definitivamente? Para conservar el historial, mejor marca como Inactivo.
-Versão v9 · 14 dez = Versión v9 · 14 dic`.split('\n').forEach(l=>{const i=l.indexOf(' = ');EX[l.slice(0,i)]=l.slice(i+3)});
+Versão v10 · 14 dez = Versión v10 · 14 dic`.split('\n').forEach(l=>{const i=l.indexOf(' = ');EX[l.slice(0,i)]=l.slice(i+3)});
 const RX=[[/ · hoje$/,' · hoy'],[/ · amanhã$/,' · mañana'],[/ · em (\d+) dias$/,' · en $1 días'],[/^Não foi possível salvar: /,'No se pudo guardar: '],[/^Escalado /,'Programado '],[/^(\d+) pregador(es)? no período$/,'$1 predicador$2 en el período'],[/(\d+) vezes?\b/,(m,n)=>n==1?'1 vez':n+' veces'],[/ · última em /,' · última vez el '],[/^(\d+) pessoas?$/,(m,n)=>n==1?'1 persona':n+' personas'],[/^Dia (\d+)$/,'Día $1'],[/^Convidado/,'Invitado']];
 `Diretor Associado do Clube de Desbravadores = Director Asociado del Club de Conquistadores
 Diretor Associado do Clube de Aventureiros = Director Asociado del Club de Aventureros
