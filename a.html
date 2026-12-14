@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Agenda · IASD La Rioja</title></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Agenda · IASD La Rioja Sur</title></head>
 <body style="font-family:system-ui,sans-serif;text-align:center;padding:48px 20px;color:#14233a"><p>Abrindo o Google Agenda… / Abriendo Google Calendar…</p>
 <script>
 const q=new URLSearchParams(location.search),d=q.get('d')||'',h=q.get('h')||'',t=(q.get('t')||'Culto').slice(0,120);
-let url='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(t+' - IASD La Rioja');
+let url='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(t+' - IASD La Rioja Sur');
 if(/^\d{8}$/.test(d)){let dates;
  if(/^\d{4}$/.test(h)){const e=String(Math.min(+h.slice(0,2)+2,23)).padStart(2,'0')+h.slice(2);dates=d+'T'+h+'00/'+d+'T'+e+'00'}
  else{const n=new Date(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6)+1);dates=d+'/'+n.getFullYear()+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0')}
- url+='&dates='+dates+'&location='+encodeURIComponent('IASD La Rioja')}
+ url+='&dates='+dates+'&location='+encodeURIComponent('IASD La Rioja Sur')}
 location.replace(url);
 </script></body></html>
