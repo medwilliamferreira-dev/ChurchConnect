@@ -193,12 +193,12 @@ function go(v){if(!['escalas','agenda','membros','relatorios','doxologia'].inclu
 async function inicio(){
  const a=iso(mes),b=iso(new Date(mes.getFullYear(),mes.getMonth()+1,1)),n=new Date();
  const m0=iso(new Date(n.getFullYear(),n.getMonth(),1)),m1=iso(new Date(n.getFullYear(),n.getMonth()+1,1));
- const r=await sb.from('escalas').select('status').gte('data',m0).lt('data',m1);
+ const r=await sb.from('escalas').select('status').eq('igreja_id',me.igreja_id).gte('data',m0).lt('data',m1);
  if(!r.error){$('#s1').textContent=r.data.length;$('#s2').textContent=r.data.filter(x=>x.status=='pendente').length}
- const p=await sb.from('escalas').select('*').gte('data',iso(n)).order('data').limit(5);
+ const p=await sb.from('escalas').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(n)).order('data').limit(5);
  $('#prox').innerHTML=p.error?'<p class="empty">Não foi possível carregar.</p>':p.data.length?p.data.map(row).join(''):'<p class="empty">Nenhuma escala futura. Crie a primeira em Escalas.</p>';
  $$('#prox .row').forEach(r=>r.onclick=()=>edit(p.data.find(x=>x.id==r.dataset.id)));
- const q=await sb.from('eventos').select('*').gte('data',iso(n)).order('data').order('hora').limit(4);
+ const q=await sb.from('eventos').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(n)).order('data').order('hora').limit(4);
  $('#prox2').innerHTML=q.error?'<p class="empty">Não foi possível carregar.</p>':q.data.length?q.data.map(erow).join(''):'<p class="empty">Nenhum compromisso futuro.</p>';
  $$('#prox2 .row').forEach(r=>r.onclick=()=>editEv(q.data.find(x=>x.id==r.dataset.id)));
  lembretes()}
@@ -207,7 +207,7 @@ async function escalas(){
  $('#mt').textContent=mes.toLocaleDateString(LC(),{month:'long',year:'numeric'});
  $('#tabs').innerHTML=Object.entries(TIPOS).map(([k,v])=>`<button data-k="${k}" class="${k==tab?'on':''}">${v}</button>`).join('');
  $('#lista').innerHTML='<p class="empty">Carregando…</p>';
- const r=await sb.from('escalas').select('*').gte('data',iso(mes)).lt('data',iso(new Date(mes.getFullYear(),mes.getMonth()+1,1))).order('data');
+ const r=await sb.from('escalas').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(mes)).lt('data',iso(new Date(mes.getFullYear(),mes.getMonth()+1,1))).order('data');
  if(r.error){$('#lista').innerHTML='<p class="empty">Não foi possível carregar as escalas.</p>';return}
  list=r.data;draw()}
 function draw(){const L=list.filter(e=>e.tipo==tab);
@@ -239,12 +239,12 @@ function edit(e){const n=!e;e=e||{data:iso(new Date()),tipo:tab,titulo:'',respon
  $('#f7b').onclick=()=>pickP(acomp,v=>{acomp=v;lb()},{eld:true});
  const sy=()=>{$('#aw').hidden=$('#f2').value=='anciao'};$('#f2').onchange=sy;sy();
  $('#fc').onclick=()=>$('#md').hidden=true;
- if(!n&&['admin','anciao'].includes(me.papel))$('#fd').onclick=async()=>{if(!confirm('Excluir esta escala?'))return;const r=await sb.from('escalas').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');done()};
+ if(!n&&['admin','anciao'].includes(me.papel))$('#fd').onclick=async()=>{if(!confirm('Excluir esta escala?'))return;const r=await sb.from('escalas').delete().eq('igreja_id',me.igreja_id).eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');done()};
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
   const v={data:$('#f1').value,tipo:$('#f2').value,titulo:$('#f3').value.trim(),responsavel:resp,acompanhante:$('#aw').hidden?null:(acomp||null),hora:$('#f8').value||null,status:$('#f5').value,observacoes:$('#f6').value.trim()||null};
   if(!v.responsavel)return fail('Escolha o responsável.');
   if(guest&&!(cc||[]).some(c=>c.nome.toLowerCase()==resp.toLowerCase()))await sb.from('convidados').insert({nome:resp,igreja:guest.igreja,telefone:guest.telefone,igreja_id:me.igreja_id});
-  const r=n?await sb.from('escalas').insert({...v,igreja_id:me.igreja_id}):await sb.from('escalas').update(v).eq('id',e.id);
+  const r=n?await sb.from('escalas').insert({...v,igreja_id:me.igreja_id}):await sb.from('escalas').update(v).eq('igreja_id',me.igreja_id).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar: '+(r.error.message||'erro desconhecido'));
   tab=v.tipo;mes=new Date(+v.data.slice(0,4),+v.data.slice(5,7)-1,1);done('Escala salva')}}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
@@ -258,7 +258,7 @@ function erow(e){const p=parts(e.data);return `<div class="row" data-id="${e.id}
 async function agenda(){
  $('#am').textContent=am.toLocaleDateString(LC(),{month:'long',year:'numeric'});
  $('#cal').innerHTML='<p class="empty">Carregando…</p>';
- const r=await sb.from('eventos').select('*').gte('data',iso(am)).lt('data',iso(new Date(am.getFullYear(),am.getMonth()+1,1))).order('data').order('hora');
+ const r=await sb.from('eventos').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(am)).lt('data',iso(new Date(am.getFullYear(),am.getMonth()+1,1))).order('data').order('hora');
  if(r.error){$('#cal').innerHTML='<p class="empty">Não foi possível carregar a agenda.</p>';return}
  evs=r.data;dcal()}
 function dcal(){
@@ -286,10 +286,10 @@ function editEv(e){const n=!e;e=e||{data:sel||iso(new Date()),hora:'',tipo:'cult
  ${!n&&['admin','anciao'].includes(me.papel)?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir compromisso</button>':''}`;
  $('#md').hidden=false;const fail=m=>{$('#fe').textContent=m;$('#fe').hidden=false},fim=()=>{$('#md').hidden=true;go('agenda')};
  $('#fc').onclick=()=>$('#md').hidden=true;
- if(!n&&['admin','anciao'].includes(me.papel))$('#fd').onclick=async()=>{if(!confirm('Excluir este compromisso?'))return;const r=await sb.from('eventos').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
+ if(!n&&['admin','anciao'].includes(me.papel))$('#fd').onclick=async()=>{if(!confirm('Excluir este compromisso?'))return;const r=await sb.from('eventos').delete().eq('igreja_id',me.igreja_id).eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
   const v={data:$('#g1').value,hora:$('#g2').value||null,tipo:$('#g3').value,titulo:$('#g4').value.trim(),local:$('#g5').value.trim()||null,descricao:$('#g6').value.trim()||null};
-  const r=n?await sb.from('eventos').insert({...v,igreja_id:me.igreja_id}):await sb.from('eventos').update(v).eq('id',e.id);
+  const r=n?await sb.from('eventos').insert({...v,igreja_id:me.igreja_id}):await sb.from('eventos').update(v).eq('igreja_id',me.igreja_id).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar. Tente de novo.');
   am=new Date(+v.data.slice(0,4),+v.data.slice(5,7)-1,1);sel=null;fim()}}
 
@@ -299,7 +299,7 @@ const CARGOS=['Ancião','Secretário da Igreja','Tesoureiro','Tesoureira','Secre
 let mbs=[],mf='todos',mq='';
 async function membros(){
  $('#ml').innerHTML='<p class="empty">Carregando…</p>';
- const r=await sb.from('membros').select('*').order('nome');
+ const r=await sb.from('membros').select('*').eq('igreja_id',me.igreja_id).order('nome');
  if(r.error){$('#ml').innerHTML='<p class="empty">Não foi possível carregar os membros.</p>';return}
  mbs=r.data;dmb()}
 function dmb(){
@@ -327,12 +327,12 @@ function editM(e){const n=!e;e=e||{nome:'',telefone:'',categoria:'membro',cargos
  const lab=()=>$('#hcb').innerHTML=`<span>${sel.size?esc(opts.filter(o=>sel.has(o)).join(', ')):'Selecionar cargos'}</span><span>›</span>`;lab();
  $('#hcb').onclick=()=>pick(opts,sel,lab);
  $('#fc').onclick=()=>$('#md').hidden=true;
- if(!n&&['admin','anciao'].includes(me.papel))$('#fd').onclick=async()=>{if(!confirm('Excluir de vez? Para guardar o histórico, prefira marcar como Inativo.'))return;const r=await sb.from('membros').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
+ if(!n&&['admin','anciao'].includes(me.papel))$('#fd').onclick=async()=>{if(!confirm('Excluir de vez? Para guardar o histórico, prefira marcar como Inativo.'))return;const r=await sb.from('membros').delete().eq('igreja_id',me.igreja_id).eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
   const cat=$('#h2').value;let cg=[];
   if(cat=='membro')cg=opts.filter(o=>sel.has(o));
   const v={nome:$('#h1').value.trim(),categoria:cat,cargos:[...new Set(cg)],telefone:$('#h3').value.trim()||null,ativo:n?true:$('#h4').value=='1'};
-  const r=n?await sb.from('membros').insert({...v,igreja_id:me.igreja_id}):await sb.from('membros').update(v).eq('id',e.id);
+  const r=n?await sb.from('membros').insert({...v,igreja_id:me.igreja_id}):await sb.from('membros').update(v).eq('igreja_id',me.igreja_id).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar. Tente de novo.');
   mf=v.ativo?'todos':'inativo';mq='';$('#mq').value='';fim()}}
 
@@ -346,7 +346,7 @@ function pick(opts,sel,done){
  $('#pkok').onclick=()=>{d.remove();done()}}
 
 let pp=null,cc=null;
-async function pessoas(){if(!pp){const[a,b]=await Promise.all([sb.from('membros').select('nome,cargos').eq('categoria','membro').eq('ativo',true).order('nome'),sb.from('convidados').select('nome,igreja').order('nome')]);pp=a.error?[]:a.data;cc=b.error?[]:b.data}return pp}
+async function pessoas(){if(!pp){const[a,b]=await Promise.all([sb.from('membros').select('nome,cargos').eq('igreja_id',me.igreja_id).eq('categoria','membro').eq('ativo',true).order('nome'),sb.from('convidados').select('nome,igreja').eq('igreja_id',me.igreja_id).order('nome')]);pp=a.error?[]:a.data;cc=b.error?[]:b.data}return pp}
 function pickP(cur,done,o){o=o||{};pp=null;
  const d=document.createElement('div');d.className='pk';
  d.innerHTML='<div class="pkb"><div class="pkh"><b>'+(o.eld?'Ancião acompanhante':'Selecionar pessoa')+'</b><button type="button" class="btn sm ghost" id="ppx">Fechar</button></div><input class="srch" id="ppq" placeholder="Buscar" autocomplete="off"><div id="ppl"></div></div>';
@@ -376,7 +376,7 @@ $('#rtabs').onclick=e=>{if(e.target.dataset.k){rt=e.target.dataset.k;relatorios(
 $('#rc').onclick=e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.p!==undefined){rp=+b.dataset.p;relatorios()}else if(b.dataset.o){ro=b.dataset.o;relatorios()}else if(b.dataset.mv){rm=new Date(rm.getFullYear(),rm.getMonth()+ +b.dataset.mv,1);relatorios()}};
 async function rpreg(){
- const r=await sb.from('escalas').select('data,responsavel').eq('tipo','pregador').order('data');
+ const r=await sb.from('escalas').select('data,responsavel').eq('igreja_id',me.igreja_id).eq('tipo','pregador').order('data');
  if(r.error){$('#rc').innerHTML='<p class="empty">Não foi possível carregar o relatório.</p>';return}
  const n=new Date(),hoje=iso(n),lim=rp?iso(new Date(n.getFullYear(),n.getMonth()-rp,n.getDate())):'0000-00-00',M={};
  r.data.forEach(e=>{const m=M[e.responsavel]=M[e.responsavel]||{n:0,ult:'',prox:''};
@@ -388,7 +388,7 @@ async function rpreg(){
  <div class="card"><h3>${L.length} ${L.length==1?'pregador':'pregadores'} no período</h3>${L.length?L.map(([nm,m])=>`<div class="row"><span class="av">${esc(nm.split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div class="t"><b>${esc(nm)}</b><span>${m.n?m.n+(m.n==1?' vez':' vezes')+' · última em '+fd(m.ult):'Ainda não pregou no período'}</span></div>${m.prox?`<span class="tag pend">Escalado ${fd(m.prox)}</span>`:''}</div>`).join(''):'<p class="empty">Nenhuma escala de pregador neste período.</p>'}</div>`}
 async function rmes(){
  const a=iso(rm),b=iso(new Date(rm.getFullYear(),rm.getMonth()+1,1));
- const[x,y]=await Promise.all([sb.from('escalas').select('status').gte('data',a).lt('data',b),sb.from('eventos').select('*').gte('data',a).lt('data',b).order('data').order('hora')]);
+ const[x,y]=await Promise.all([sb.from('escalas').select('status').eq('igreja_id',me.igreja_id).gte('data',a).lt('data',b),sb.from('eventos').select('*').eq('igreja_id',me.igreja_id).gte('data',a).lt('data',b).order('data').order('hora')]);
  if(x.error||y.error){$('#rc').innerHTML='<p class="empty">Não foi possível carregar o relatório.</p>';return}
  const E=y.data,S=x.data,c=t=>E.filter(e=>e.tipo==t).length;
  $('#rc').innerHTML=`<div class="bar"><div class="mn"><button data-mv="-1" aria-label="Mês anterior">‹</button><h2>${rm.toLocaleDateString(LC(),{month:'long',year:'numeric'})}</h2><button data-mv="1" aria-label="Próximo mês">›</button></div></div>
@@ -412,12 +412,12 @@ function lrow(e,tel){const w=norm(tel),es=w.startsWith('54'),n=dd(e.data),p=part
  return `<div class="lm"><div class="row" style="border:0;padding-bottom:8px"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}${hr}</span></div><span class="tag ${hot?'pend':'b'}">${hot?'Hora de lembrar':quando}</span></div><div class="lbs">${w?`<a class="mini" target="_blank" rel="noopener" href="https://wa.me/${w}?text=${encodeURIComponent(msg).replace(/'/g,'%27')}">WhatsApp</a>`:'<span class="mini" style="color:var(--mut)">Sem telefone</span>'}<button class="mini" data-cp="${e.id}">Copiar mensagem</button>${e.status!='confirmado'?`<button class="mini" data-ok="${e.id}">Marcar confirmado</button>`:'<span class="tag ok">Confirmado</span>'}</div></div>`}
 async function lembretes(){
  const a=new Date(),b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+7);
- const[r,m,c]=await Promise.all([sb.from('escalas').select('*').gte('data',iso(a)).lte('data',iso(b)).order('data').order('hora'),sb.from('membros').select('nome,telefone'),sb.from('convidados').select('nome,telefone')]);
+ const[r,m,c]=await Promise.all([sb.from('escalas').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(a)).lte('data',iso(b)).order('data').order('hora'),sb.from('membros').select('nome,telefone').eq('igreja_id',me.igreja_id),sb.from('convidados').select('nome,telefone').eq('igreja_id',me.igreja_id)]);
  if(r.error){$('#lemb').innerHTML='<p class="empty">Não foi possível carregar.</p>';return}
  const T={};[...(m.data||[]),...(c.data||[])].forEach(x=>{if(x.telefone)T[x.nome.toLowerCase()]=x.telefone});
  $('#lemb').innerHTML=r.data.length?r.data.map(e=>lrow(e,T[e.responsavel.toLowerCase()])).join(''):'<p class="empty">Nenhuma escala nos próximos 7 dias.</p>';
  $$('#lemb [data-cp]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(MSGS[b.dataset.cp]);toast('Mensagem copiada')}catch(x){toast('Não foi possível copiar')}});
- $$('#lemb [data-ok]').forEach(b=>b.onclick=async()=>{b.disabled=true;await sb.from('escalas').update({status:'confirmado'}).eq('id',b.dataset.ok);lembretes()})}
+ $$('#lemb [data-ok]').forEach(b=>b.onclick=async()=>{b.disabled=true;await sb.from('escalas').update({status:'confirmado'}).eq('igreja_id',me.igreja_id).eq('id',b.dataset.ok);lembretes()})}
 
 // doxologia (modelo fixo)
 const DEPS=['Escola Sabatina','Ministério Pessoal','Ministério Jovem','Ministério da Criança','Ministério da Família','Ministério da Mulher','Ministério da Música','Ministério da Comunicação','Ministério da Saúde','Mordomia Cristã','Publicações','Ação Solidária Adventista','Desbravadores','Aventureiros','Diaconia','Recepção','Anciãos','Secretaria','Tesouraria'];
@@ -425,7 +425,7 @@ const TD={sabado:'Culto de sábado',quarta:'Culto de quarta'},DW={sabado:6,quart
 function proxd(t){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate());d.setDate(d.getDate()+((DW[t]-d.getDay()+7)%7));return d}
 async function doxologia(){
  $('#dxl').innerHTML='<p class="empty">Carregando…</p>';
- const r=await sb.from('doxologia_modelos').select('*');
+ const r=await sb.from('doxologia_modelos').select('*').eq('igreja_id',me.igreja_id);
  if(r.error){$('#dxl').innerHTML='<p class="empty">Não foi possível carregar a doxologia.</p>';return}
  mod={};r.data.forEach(x=>mod[x.tipo]=x);
  $('#dxl').innerHTML=['sabado','quarta'].map(t=>{const x=mod[t],it=(x&&x.itens)||[],pd=proxd(t).toLocaleDateString(LC(),{weekday:'long',day:'numeric',month:'long'});
