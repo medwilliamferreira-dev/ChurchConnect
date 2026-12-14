@@ -120,7 +120,7 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
 <div class="card"><h3>Lembretes (próximos 7 dias)</h3><div id="lemb"></div></div>
 <div class="card"><h3>Próximas escalas</h3><div id="prox"></div></div>
 <div class="card"><h3>Próximos compromissos</h3><div id="prox2"></div></div>
-<p class="lb" style="text-align:center">Versão v10 · 14 dez</p></section>
+<p class="lb" style="text-align:center">Versão v11 · 14 dez</p></section>
 
 <section class="page" id="v-escalas" hidden>
 <div class="bar"><div class="mn"><button id="pm" aria-label="Mês anterior">‹</button><h2 id="mt"></h2><button id="nm" aria-label="Próximo mês">›</button></div><button class="btn sm" id="nova">+ Nova</button></div>
@@ -168,6 +168,8 @@ function leave(){me=null;$('#app').hidden=true;$('#login').hidden=false;$('#pw')
 async function enter(u){
  const{data}=await sb.from('profiles').select('nome,papel').eq('id',u.id).maybeSingle();
  me={id:u.id,nome:(data&&data.nome)||u.email.split('@')[0],papel:(data&&data.papel)||'anciao'};
+ const ig=await sb.from('igrejas').select('nome').maybeSingle();me.igreja=(ig.data&&ig.data.nome)||'';
+ if(!ig.error&&!me.igreja){await sb.auth.signOut();$('#le').textContent='Sua conta ainda não foi liberada para uma igreja. Fale com o administrador.';$('#le').hidden=false;return}
  $('#login').hidden=true;$('#app').hidden=false;
  hello();
  go(location.hash.slice(1)||'inicio')}
@@ -436,7 +438,7 @@ function editDx(t){const x=mod[t]||{},its=(x.itens||[]).map(i=>({...i}));if(!its
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
   const itens=its.filter(i=>i.atividade&&i.atividade.trim()).map(i=>({hora:i.hora||'',atividade:i.atividade.trim(),departamento:(i.departamento||'').trim(),responsavel:(i.responsavel||'').trim()})).sort((a,c)=>(a.hora||'99')<(c.hora||'99')?-1:1);
   if(!itens.length)return fail('Adicione pelo menos uma parte da programação.');
-  const r=await sb.from('doxologia_modelos').upsert({tipo:t,titulo:$('#d3').value.trim()||null,itens,updated_at:new Date().toISOString()},{onConflict:'tipo'});
+  const r=await sb.from('doxologia_modelos').upsert({tipo:t,titulo:$('#d3').value.trim()||null,itens,updated_at:new Date().toISOString()},{onConflict:'igreja_id,tipo'});
   if(r.error)return fail('Não foi possível salvar: '+(r.error.message||'erro desconhecido'));
   $('#md').hidden=true;go('doxologia');toast('Programação salva')}}
 
@@ -490,6 +492,7 @@ Ex.: Culto Divino = Ej.: Culto Divino
 Escolha o responsável. = Elige al responsable.
 Escala salva = Escala guardada
 Pronto = Listo
+Sua conta ainda não foi liberada para uma igreja. Fale com o administrador. = Tu cuenta aún no fue habilitada para una iglesia. Habla con el administrador.
 Sistema de Gerenciamento de Anciãos = Sistema de Gestión de Ancianos
 Bem-vindo ao SGA = Bienvenido al SGA
 Acesse sua conta para continuar = Accede a tu cuenta para continuar
@@ -568,7 +571,7 @@ Próximo mês = Mes siguiente
 Excluir esta escala? = ¿Eliminar esta escala?
 Excluir este compromisso? = ¿Eliminar este compromiso?
 Excluir de vez? Para guardar o histórico, prefira marcar como Inativo. = ¿Eliminar definitivamente? Para conservar el historial, mejor marca como Inactivo.
-Versão v10 · 14 dez = Versión v10 · 14 dic`.split('\n').forEach(l=>{const i=l.indexOf(' = ');EX[l.slice(0,i)]=l.slice(i+3)});
+Versão v11 · 14 dez = Versión v11 · 14 dic`.split('\n').forEach(l=>{const i=l.indexOf(' = ');EX[l.slice(0,i)]=l.slice(i+3)});
 const RX=[[/ · hoje$/,' · hoy'],[/ · amanhã$/,' · mañana'],[/ · em (\d+) dias$/,' · en $1 días'],[/^Não foi possível salvar: /,'No se pudo guardar: '],[/^Escalado /,'Programado '],[/^(\d+) pregador(es)? no período$/,'$1 predicador$2 en el período'],[/(\d+) vezes?\b/,(m,n)=>n==1?'1 vez':n+' veces'],[/ · última em /,' · última vez el '],[/^(\d+) pessoas?$/,(m,n)=>n==1?'1 persona':n+' personas'],[/^Dia (\d+)$/,'Día $1'],[/^Convidado/,'Invitado']];
 `Diretor Associado do Clube de Desbravadores = Director Asociado del Club de Conquistadores
 Diretor Associado do Clube de Aventureiros = Director Asociado del Club de Aventureros
@@ -628,7 +631,7 @@ function ta(el){if(el.nodeType!=1)return;for(const[a,k]of[['placeholder','op'],[
 function tAll(r){const w=document.createTreeWalker(r,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);let n=w.currentNode;do{n.nodeType==3?tn(n):ta(n)}while(n=w.nextNode())}
 const hl=()=>$$('[data-l]').forEach(b=>b.classList.toggle('on',b.dataset.l==LANG));
 function hello(){if(!me)return;const d=new Date(),h=d.getHours(),es=LANG=='es';
- $('#today').textContent=d.toLocaleDateString(LC(),{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ $('#today').textContent=d.toLocaleDateString(LC(),{weekday:'long',day:'numeric',month:'long',year:'numeric'})+(me.igreja?' · '+me.igreja:'');
  $('#hello').textContent=(es?(h<12?'Buen día':h<18?'Buenas tardes':'Buenas noches'):(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'))+', '+me.nome}
 function setLang(l){LANG=l;localStorage.setItem('cc_lang',l);document.documentElement.lang=l=='es'?'es':'pt-BR';tAll(document.body);hl();hello();if(me)go(location.hash.slice(1)||'inicio')}
 const IC={inicio:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',escalas:'<path d="M9 6h11M9 12h11M9 18h11M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>',agenda:'<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/>',doxologia:'<path d="M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z"/><path d="M8 9h7M8 13h7"/>',membros:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2 .7 3.5 2.6 3.5 5.7"/>',relatorios:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',mais:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',sair:'<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9"/>',idioma:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'};
