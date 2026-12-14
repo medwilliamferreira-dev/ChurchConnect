@@ -93,7 +93,7 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
 <div class="card"><h3>Lembretes (próximos 7 dias)</h3><div id="lemb"></div></div>
 <div class="card"><h3>Próximas escalas</h3><div id="prox"></div></div>
 <div class="card"><h3>Próximos compromissos</h3><div id="prox2"></div></div>
-<p class="lb" style="text-align:center">Versão v7 · 13 dez</p></section>
+<p class="lb" style="text-align:center">Versão v8 · 14 dez</p></section>
 
 <section class="page" id="v-escalas" hidden>
 <div class="bar"><div class="mn"><button id="pm" aria-label="Mês anterior">‹</button><h2 id="mt"></h2><button id="nm" aria-label="Próximo mês">›</button></div><button class="btn sm" id="nova">+ Nova</button></div>
@@ -362,21 +362,22 @@ const dd=s=>{const[y,m,d]=s.split('-').map(Number),b=new Date();b.setHours(0,0,0
 const norm=t=>{if(/^\s*\+\s*55/.test(t||''))return (t||'').replace(/\D/g,'');let d=(t||'').replace(/\D/g,'').replace(/^0+/,'');if(!d)return '';if(d.startsWith('54'))d=d.slice(2);d=d.replace(/^0+/,'');
  if(d.length==12){for(const k of [2,3,4]){if(d.slice(k,k+2)=='15'){d=d.slice(0,k)+d.slice(k+2);break}}}
  if(d.length==10)d='9'+d;return '54'+d};
-function gcal(e,dia){const f=x=>x.getFullYear()+String(x.getMonth()+1).padStart(2,'0')+String(x.getDate()).padStart(2,'0');let dt;
- if(e.hora){const[H,M]=e.hora.split(':').map(Number),a=new Date(dia.getFullYear(),dia.getMonth(),dia.getDate(),H,M),b=new Date(a.getTime()+36e5),g=x=>f(x)+'T'+String(x.getHours()).padStart(2,'0')+String(x.getMinutes()).padStart(2,'0')+'00';dt=g(a)+'/'+g(b)}
- else dt=f(dia)+'/'+f(new Date(dia.getFullYear(),dia.getMonth(),dia.getDate()+1));
- return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(e.titulo)+'&dates='+dt+'&details='+encodeURIComponent('Responsável: '+e.responsavel)+'&location='+encodeURIComponent('IASD La Rioja')}
+const MSGS={};
+function gcal(e,dia){const f=x=>x.getFullYear()+String(x.getMonth()+1).padStart(2,'0')+String(x.getDate()).padStart(2,'0');
+ return new URL('a.html',location.href).href+'?d='+f(dia)+(e.hora?'&h='+e.hora.slice(0,2)+e.hora.slice(3,5):'')+'&t='+encodeURIComponent(e.titulo).replace(/%20/g,'+')}
 function lrow(e,tel){const w=norm(tel),es=w.startsWith('54'),n=dd(e.data),p=parts(e.data),[y,mo,d]=e.data.split('-').map(Number),dia=new Date(y,mo-1,d);
  const L=dia.toLocaleDateString(es?'es-AR':'pt-BR',{weekday:'long',day:'numeric',month:'long'}),hot=n==7||n==1,hr=e.hora?(es?' a las ':' às ')+hh(e.hora):'',pp=!es&&/^(segunda|terça|quarta|quinta|sexta)/.test(L)?'na':'no';
  const quando=n==0?'hoje':n==1?'amanhã':'em '+n+' dias',nome=e.responsavel.replace(/^(pr\.?|pastor|anc\.?|diác\.?)\s+/i,'').split(' ')[0];
- const msg=es?`¡Paz del Señor, ${nome}! Estás escalado(a) en "${e.titulo}" el ${L}${hr}, en la IASD La Rioja. ¿Puedes confirmar tu presencia? 🙏\n\nAgrega a tu Google Calendar: ${gcal(e,dia)}`:`Paz do Senhor, ${nome}! Você está escalado(a) em "${e.titulo}" ${pp} ${L}${hr}, na IASD La Rioja. Pode confirmar sua presença? 🙏\n\nAdicione ao seu Google Agenda: ${gcal(e,dia)}`;
- return `<div class="lm"><div class="row" style="border:0;padding-bottom:8px"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}${hr}</span></div><span class="tag ${hot?'pend':'b'}">${hot?'Hora de lembrar':quando}</span></div><div class="lbs">${w?`<a class="mini" target="_blank" rel="noopener" href="https://wa.me/${w}?text=${encodeURIComponent(msg).replace(/'/g,'%27')}">WhatsApp</a>`:'<span class="mini" style="color:var(--mut)">Sem telefone</span>'}${e.status!='confirmado'?`<button class="mini" data-ok="${e.id}">Marcar confirmado</button>`:'<span class="tag ok">Confirmado</span>'}</div></div>`}
+ const ac=e.tipo=='pregador'?['pregar','predicar']:e.tipo=='anciao'?['dirigir o culto','dirigir el culto']:['"'+e.titulo+'"','"'+e.titulo+'"'];
+ const msg=es?`¡Paz del Señor, ${nome}! 🙏\n\nEstás escalado(a) para ${ac[1]} el ${L}${hr}, en la IASD La Rioja.\n\n¿Puedes confirmar tu presencia?\n\n📅 Guardar en tu agenda: ${gcal(e,dia)}`:`Paz do Senhor, ${nome}! 🙏\n\nVocê está escalado(a) para ${ac[0]} ${pp} ${L}${hr}, na IASD La Rioja.\n\nPode confirmar sua presença?\n\n📅 Salvar na agenda: ${gcal(e,dia)}`;MSGS[e.id]=msg;
+ return `<div class="lm"><div class="row" style="border:0;padding-bottom:8px"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}${hr}</span></div><span class="tag ${hot?'pend':'b'}">${hot?'Hora de lembrar':quando}</span></div><div class="lbs">${w?`<a class="mini" target="_blank" rel="noopener" href="https://wa.me/${w}?text=${encodeURIComponent(msg).replace(/'/g,'%27')}">WhatsApp</a>`:'<span class="mini" style="color:var(--mut)">Sem telefone</span>'}<button class="mini" data-cp="${e.id}">Copiar mensagem</button>${e.status!='confirmado'?`<button class="mini" data-ok="${e.id}">Marcar confirmado</button>`:'<span class="tag ok">Confirmado</span>'}</div></div>`}
 async function lembretes(){
  const a=new Date(),b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+7);
  const[r,m,c]=await Promise.all([sb.from('escalas').select('*').gte('data',iso(a)).lte('data',iso(b)).order('data').order('hora'),sb.from('membros').select('nome,telefone'),sb.from('convidados').select('nome,telefone')]);
  if(r.error){$('#lemb').innerHTML='<p class="empty">Não foi possível carregar.</p>';return}
  const T={};[...(m.data||[]),...(c.data||[])].forEach(x=>{if(x.telefone)T[x.nome.toLowerCase()]=x.telefone});
  $('#lemb').innerHTML=r.data.length?r.data.map(e=>lrow(e,T[e.responsavel.toLowerCase()])).join(''):'<p class="empty">Nenhuma escala nos próximos 7 dias.</p>';
+ $$('#lemb [data-cp]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(MSGS[b.dataset.cp]);toast('Mensagem copiada')}catch(x){toast('Não foi possível copiar')}});
  $$('#lemb [data-ok]').forEach(b=>b.onclick=async()=>{b.disabled=true;await sb.from('escalas').update({status:'confirmado'}).eq('id',b.dataset.ok);lembretes()})}
 
 // doxologia (modelo fixo)
@@ -461,6 +462,9 @@ Ex.: Culto Divino = Ej.: Culto Divino
 Escolha o responsável. = Elige al responsable.
 Escala salva = Escala guardada
 Pronto = Listo
+Copiar mensagem = Copiar mensaje
+Mensagem copiada = Mensaje copiado
+Não foi possível copiar = No se pudo copiar
 Fechar = Cerrar
 + Novo convidado (outra igreja) = + Nuevo invitado (otra iglesia)
 Nenhum = Ninguno
@@ -531,7 +535,7 @@ Próximo mês = Mes siguiente
 Excluir esta escala? = ¿Eliminar esta escala?
 Excluir este compromisso? = ¿Eliminar este compromiso?
 Excluir de vez? Para guardar o histórico, prefira marcar como Inativo. = ¿Eliminar definitivamente? Para conservar el historial, mejor marca como Inactivo.
-Versão v7 · 13 dez = Versión v7 · 13 dic`.split('\n').forEach(l=>{const i=l.indexOf(' = ');EX[l.slice(0,i)]=l.slice(i+3)});
+Versão v8 · 14 dez = Versión v8 · 14 dic`.split('\n').forEach(l=>{const i=l.indexOf(' = ');EX[l.slice(0,i)]=l.slice(i+3)});
 const RX=[[/ · hoje$/,' · hoy'],[/ · amanhã$/,' · mañana'],[/ · em (\d+) dias$/,' · en $1 días'],[/^Não foi possível salvar: /,'No se pudo guardar: '],[/^Escalado /,'Programado '],[/^(\d+) pregador(es)? no período$/,'$1 predicador$2 en el período'],[/(\d+) vezes?\b/,(m,n)=>n==1?'1 vez':n+' veces'],[/ · última em /,' · última vez el '],[/^(\d+) pessoas?$/,(m,n)=>n==1?'1 persona':n+' personas'],[/^Dia (\d+)$/,'Día $1'],[/^Convidado/,'Invitado']];
 `Diretor Associado do Clube de Desbravadores = Director Asociado del Club de Conquistadores
 Diretor Associado do Clube de Aventureiros = Director Asociado del Club de Aventureros
