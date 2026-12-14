@@ -91,6 +91,10 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
 #login .lg2{display:flex;width:fit-content;margin:0 auto;border-radius:999px;background:#eef2f8;border:1px solid #d8e0ec}
 #login .lg2 button{padding:9px 28px;border-radius:999px;color:#14233a;font-weight:600;font-size:15px}#login .lg2 button.on{background:#0f2a4a;color:#fff}
 #login .vs{position:relative;margin:22px 0 0;text-align:center;font-style:italic;color:#e9eef8;font-size:16px}#login .vs small{font-size:13px;opacity:.85}
+
+ #recovery{min-height:100vh;background:linear-gradient(160deg,#0a1d38,#1d4d86);display:grid;place-items:center;padding:24px;color:var(--ink)}
+ #recovery .lg{width:100%;max-width:400px;background:#fff;border-radius:26px;padding:30px 26px;box-shadow:0 24px 60px rgba(0,0,0,.28)}
+ #recovery h1{text-align:center;margin:0;font-size:23px}#recovery p{color:var(--mut);font-size:14px}
 </style></head><body>
 
 <section id="login">
@@ -110,6 +114,8 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
 </form>
 <p class="vs">“Até aqui nos ajudou o Senhor.”<br><small>1 Samuel 7:12</small></p>
 </section>
+
+<section id="recovery" hidden><form class="lg" id="rf"><h1>Definir nova senha</h1><p>Crie uma senha nova para acessar o SGA.</p><p class="err" id="re" hidden></p><label class="field">Nova senha<input id="rp" type="password" minlength="8" autocomplete="new-password" required></label><label class="field">Confirmar nova senha<input id="rc" type="password" minlength="8" autocomplete="new-password" required></label><button class="btn full" id="rs" type="submit">Salvar nova senha</button></form></section>
 
 <div id="app" hidden><div class="main">
 <header class="top"><h1 id="ttl"></h1></header>
@@ -163,13 +169,39 @@ const row=e=>{const p=parts(e.data);return `<div class="row" data-id="${e.id}" s
 $('#fl').onsubmit=async ev=>{ev.preventDefault();$('#lb').disabled=true;$('#le').hidden=true;
  const{error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
  $('#lb').disabled=false;if(error){$('#le').textContent='E-mail ou senha incorretos.';$('#le').hidden=false}};
-sb.auth.onAuthStateChange((_e,s)=>{s?enter(s.user):leave()});
-function leave(){me=null;$('#app').hidden=true;$('#login').hidden=false;$('#pw').value=''}
+let recoveryMode=false;
+sb.auth.onAuthStateChange((event,s)=>{
+ if(event==='PASSWORD_RECOVERY'){
+  recoveryMode=true;$('#login').hidden=true;$('#app').hidden=true;$('#recovery').hidden=false;return;
+ }
+ if(recoveryMode)return;
+ s?enter(s.user):leave();
+});
+$('#rf').onsubmit=async ev=>{
+ ev.preventDefault();$('#re').hidden=true;
+ if($('#rp').value.length<8||$('#rp').value!==$('#rc').value){$('#re').textContent='As senhas devem ser iguais e ter pelo menos 8 caracteres.';$('#re').hidden=false;return;}
+ $('#rs').disabled=true;
+ const{error}=await sb.auth.updateUser({password:$('#rp').value});
+ $('#rs').disabled=false;
+ if(error){$('#re').textContent='Não foi possível alterar a senha: '+error.message;$('#re').hidden=false;return;}
+ recoveryMode=false;$('#recovery').hidden=true;$('#login').hidden=false;$('#le').textContent='Senha alterada com sucesso. Entre com sua nova senha.';$('#le').hidden=false;$('#pw').value='';$('#rp').value='';$('#rc').value='';await sb.auth.signOut();
+};
+function leave(){me=null;$('#app').hidden=true;if(!recoveryMode){$('#recovery').hidden=true;$('#login').hidden=false;}$('#pw').value=''}
 async function enter(u){
- const{data}=await sb.from('profiles').select('nome,papel').eq('id',u.id).maybeSingle();
- me={id:u.id,nome:(data&&data.nome)||u.email.split('@')[0],papel:(data&&data.papel)||'anciao'};
- const ig=await sb.from('igrejas').select('nome').maybeSingle();me.igreja=(ig.data&&ig.data.nome)||'';
- if(!ig.error&&!me.igreja){await sb.auth.signOut();$('#le').textContent='Sua conta ainda não foi liberada para uma igreja. Fale com o administrador.';$('#le').hidden=false;return}
+ if(recoveryMode)return;
+ const{data,error}=await sb.from('profiles').select('nome,papel,igreja_id').eq('id',u.id).maybeSingle();
+ if(error||!data||!data.igreja_id){
+  await sb.auth.signOut();
+  $('#le').textContent='Sua conta ainda não foi vinculada a uma igreja. Fale com o administrador.';
+  $('#le').hidden=false;return;
+ }
+ const ig=await sb.from('igrejas').select('id,nome,ativo').eq('id',data.igreja_id).maybeSingle();
+ if(ig.error||!ig.data||!ig.data.ativo){
+  await sb.auth.signOut();
+  $('#le').textContent='Sua igreja não está disponível ou sua conta não foi liberada. Fale com o administrador.';
+  $('#le').hidden=false;return;
+ }
+ me={id:u.id,nome:data.nome||u.email.split('@')[0],papel:data.papel,igreja_id:data.igreja_id,igreja:ig.data.nome};
  $('#login').hidden=true;$('#app').hidden=false;
  hello();
  go(location.hash.slice(1)||'inicio')}
@@ -184,12 +216,12 @@ function go(v){if(!['escalas','agenda','membros','relatorios','doxologia'].inclu
 async function inicio(){
  const a=iso(mes),b=iso(new Date(mes.getFullYear(),mes.getMonth()+1,1)),n=new Date();
  const m0=iso(new Date(n.getFullYear(),n.getMonth(),1)),m1=iso(new Date(n.getFullYear(),n.getMonth()+1,1));
- const r=await sb.from('escalas').select('status').gte('data',m0).lt('data',m1);
+ const r=await sb.from('escalas').select('status').eq('igreja_id',me.igreja_id).gte('data',m0).lt('data',m1);
  if(!r.error){$('#s1').textContent=r.data.length;$('#s2').textContent=r.data.filter(x=>x.status=='pendente').length}
- const p=await sb.from('escalas').select('*').gte('data',iso(n)).order('data').limit(5);
+ const p=await sb.from('escalas').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(n)).order('data').limit(5);
  $('#prox').innerHTML=p.error?'<p class="empty">Não foi possível carregar.</p>':p.data.length?p.data.map(row).join(''):'<p class="empty">Nenhuma escala futura. Crie a primeira em Escalas.</p>';
  $$('#prox .row').forEach(r=>r.onclick=()=>edit(p.data.find(x=>x.id==r.dataset.id)));
- const q=await sb.from('eventos').select('*').gte('data',iso(n)).order('data').order('hora').limit(4);
+ const q=await sb.from('eventos').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(n)).order('data').order('hora').limit(4);
  $('#prox2').innerHTML=q.error?'<p class="empty">Não foi possível carregar.</p>':q.data.length?q.data.map(erow).join(''):'<p class="empty">Nenhum compromisso futuro.</p>';
  $$('#prox2 .row').forEach(r=>r.onclick=()=>editEv(q.data.find(x=>x.id==r.dataset.id)));
  lembretes()}
@@ -198,7 +230,7 @@ async function escalas(){
  $('#mt').textContent=mes.toLocaleDateString(LC(),{month:'long',year:'numeric'});
  $('#tabs').innerHTML=Object.entries(TIPOS).map(([k,v])=>`<button data-k="${k}" class="${k==tab?'on':''}">${v}</button>`).join('');
  $('#lista').innerHTML='<p class="empty">Carregando…</p>';
- const r=await sb.from('escalas').select('*').gte('data',iso(mes)).lt('data',iso(new Date(mes.getFullYear(),mes.getMonth()+1,1))).order('data');
+ const r=await sb.from('escalas').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(mes)).lt('data',iso(new Date(mes.getFullYear(),mes.getMonth()+1,1))).order('data');
  if(r.error){$('#lista').innerHTML='<p class="empty">Não foi possível carregar as escalas.</p>';return}
  list=r.data;draw()}
 function draw(){const L=list.filter(e=>e.tipo==tab);
@@ -222,7 +254,7 @@ function edit(e){const n=!e;e=e||{data:iso(new Date()),tipo:tab,titulo:'',respon
  <label class="field">Situação<select id="f5"><option value="pendente" ${e.status=='pendente'?'selected':''}>Pendente</option><option value="confirmado" ${e.status=='confirmado'?'selected':''}>Confirmado</option></select></label>
  <label class="field">Observações<textarea id="f6" rows="2">${esc(e.observacoes)}</textarea></label>
  <div class="acts"><button type="button" class="btn ghost" id="fc">Cancelar</button><button class="btn">Salvar</button></div>
- ${!n&&me.papel=='admin'?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir escala</button>':''}`;
+ ${!n&&['admin','anciao'].includes(me.papel)?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir escala</button>':''}`;
  $('#md').hidden=false;const fail=m=>{$('#fe').textContent=m;$('#fe').hidden=false;$('#fe').scrollIntoView({block:'center'})};
  let resp=e.responsavel||'',acomp=e.acompanhante||'',guest=null;
  const lb=()=>{$('#f4b').innerHTML=`<span>${resp?esc(resp):'Selecionar pessoa'}</span><span>›</span>`;$('#f7b').innerHTML=`<span>${acomp?esc(acomp):'Selecionar ancião'}</span><span>›</span>`};lb();
@@ -230,12 +262,12 @@ function edit(e){const n=!e;e=e||{data:iso(new Date()),tipo:tab,titulo:'',respon
  $('#f7b').onclick=()=>pickP(acomp,v=>{acomp=v;lb()},{eld:true});
  const sy=()=>{$('#aw').hidden=$('#f2').value=='anciao'};$('#f2').onchange=sy;sy();
  $('#fc').onclick=()=>$('#md').hidden=true;
- if(!n&&me.papel=='admin')$('#fd').onclick=async()=>{if(!confirm('Excluir esta escala?'))return;const r=await sb.from('escalas').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');done()};
+ if(!n&&['admin','anciao'].includes(me.papel))$('#fd').onclick=async()=>{if(!confirm('Excluir esta escala?'))return;const r=await sb.from('escalas').delete().eq('igreja_id',me.igreja_id).eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');done()};
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
   const v={data:$('#f1').value,tipo:$('#f2').value,titulo:$('#f3').value.trim(),responsavel:resp,acompanhante:$('#aw').hidden?null:(acomp||null),hora:$('#f8').value||null,status:$('#f5').value,observacoes:$('#f6').value.trim()||null};
   if(!v.responsavel)return fail('Escolha o responsável.');
-  if(guest&&!(cc||[]).some(c=>c.nome.toLowerCase()==resp.toLowerCase()))await sb.from('convidados').insert({nome:resp,igreja:guest.igreja,telefone:guest.telefone});
-  const r=n?await sb.from('escalas').insert(v):await sb.from('escalas').update(v).eq('id',e.id);
+  if(guest&&!(cc||[]).some(c=>c.nome.toLowerCase()==resp.toLowerCase()))await sb.from('convidados').insert({nome:resp,igreja:guest.igreja,telefone:guest.telefone,igreja_id:me.igreja_id});
+  const r=n?await sb.from('escalas').insert({...v,igreja_id:me.igreja_id}):await sb.from('escalas').update(v).eq('igreja_id',me.igreja_id).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar: '+(r.error.message||'erro desconhecido'));
   tab=v.tipo;mes=new Date(+v.data.slice(0,4),+v.data.slice(5,7)-1,1);done('Escala salva')}}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
@@ -249,7 +281,7 @@ function erow(e){const p=parts(e.data);return `<div class="row" data-id="${e.id}
 async function agenda(){
  $('#am').textContent=am.toLocaleDateString(LC(),{month:'long',year:'numeric'});
  $('#cal').innerHTML='<p class="empty">Carregando…</p>';
- const r=await sb.from('eventos').select('*').gte('data',iso(am)).lt('data',iso(new Date(am.getFullYear(),am.getMonth()+1,1))).order('data').order('hora');
+ const r=await sb.from('eventos').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(am)).lt('data',iso(new Date(am.getFullYear(),am.getMonth()+1,1))).order('data').order('hora');
  if(r.error){$('#cal').innerHTML='<p class="empty">Não foi possível carregar a agenda.</p>';return}
  evs=r.data;dcal()}
 function dcal(){
@@ -274,13 +306,13 @@ function editEv(e){const n=!e;e=e||{data:sel||iso(new Date()),hora:'',tipo:'cult
  <label class="field">Local<input id="g5" value="${esc(e.local)}" placeholder="Ex.: Santuário"></label>
  <label class="field">Detalhes<textarea id="g6" rows="2">${esc(e.descricao)}</textarea></label>
  <div class="acts"><button type="button" class="btn ghost" id="fc">Cancelar</button><button class="btn">Salvar</button></div>
- ${!n&&me.papel=='admin'?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir compromisso</button>':''}`;
+ ${!n&&['admin','anciao'].includes(me.papel)?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir compromisso</button>':''}`;
  $('#md').hidden=false;const fail=m=>{$('#fe').textContent=m;$('#fe').hidden=false},fim=()=>{$('#md').hidden=true;go('agenda')};
  $('#fc').onclick=()=>$('#md').hidden=true;
- if(!n&&me.papel=='admin')$('#fd').onclick=async()=>{if(!confirm('Excluir este compromisso?'))return;const r=await sb.from('eventos').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
+ if(!n&&['admin','anciao'].includes(me.papel))$('#fd').onclick=async()=>{if(!confirm('Excluir este compromisso?'))return;const r=await sb.from('eventos').delete().eq('igreja_id',me.igreja_id).eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
   const v={data:$('#g1').value,hora:$('#g2').value||null,tipo:$('#g3').value,titulo:$('#g4').value.trim(),local:$('#g5').value.trim()||null,descricao:$('#g6').value.trim()||null};
-  const r=n?await sb.from('eventos').insert(v):await sb.from('eventos').update(v).eq('id',e.id);
+  const r=n?await sb.from('eventos').insert({...v,igreja_id:me.igreja_id}):await sb.from('eventos').update(v).eq('igreja_id',me.igreja_id).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar. Tente de novo.');
   am=new Date(+v.data.slice(0,4),+v.data.slice(5,7)-1,1);sel=null;fim()}}
 
@@ -290,7 +322,7 @@ const CARGOS=['Ancião','Secretário da Igreja','Tesoureiro','Tesoureira','Secre
 let mbs=[],mf='todos',mq='';
 async function membros(){
  $('#ml').innerHTML='<p class="empty">Carregando…</p>';
- const r=await sb.from('membros').select('*').order('nome');
+ const r=await sb.from('membros').select('*').eq('igreja_id',me.igreja_id).order('nome');
  if(r.error){$('#ml').innerHTML='<p class="empty">Não foi possível carregar os membros.</p>';return}
  mbs=r.data;dmb()}
 function dmb(){
@@ -311,19 +343,19 @@ function editM(e){const n=!e;e=e||{nome:'',telefone:'',categoria:'membro',cargos
  <label class="field"><span id="h3l"></span><input id="h3" type="tel" value="${esc(e.telefone)}" placeholder="+54 9 ... ou +55 ..."></label>
  ${n?'':`<label class="field">Situação<select id="h4"><option value="1" ${e.ativo?'selected':''}>Ativo</option><option value="0" ${e.ativo?'':'selected'}>Inativo</option></select></label>`}
  <div class="acts"><button type="button" class="btn ghost" id="fc">Cancelar</button><button class="btn">Salvar</button></div>
- ${!n&&me.papel=='admin'?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir cadastro</button>':''}`;
+ ${!n&&['admin','anciao'].includes(me.papel)?'<button type="button" class="btn del full" id="fd" style="margin-top:10px">Excluir cadastro</button>':''}`;
  $('#md').hidden=false;const fail=m=>{$('#fe').textContent=m;$('#fe').hidden=false},fim=()=>{$('#md').hidden=true;go('membros')};
  const sync=()=>{const c=$('#h2').value;$('#hc').hidden=c!='membro';$('#h3l').textContent=c=='menor'?'Telefone do responsável':'Telefone'};
  $('#h2').onchange=sync;sync();
  const lab=()=>$('#hcb').innerHTML=`<span>${sel.size?esc(opts.filter(o=>sel.has(o)).join(', ')):'Selecionar cargos'}</span><span>›</span>`;lab();
  $('#hcb').onclick=()=>pick(opts,sel,lab);
  $('#fc').onclick=()=>$('#md').hidden=true;
- if(!n&&me.papel=='admin')$('#fd').onclick=async()=>{if(!confirm('Excluir de vez? Para guardar o histórico, prefira marcar como Inativo.'))return;const r=await sb.from('membros').delete().eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
+ if(!n&&['admin','anciao'].includes(me.papel))$('#fd').onclick=async()=>{if(!confirm('Excluir de vez? Para guardar o histórico, prefira marcar como Inativo.'))return;const r=await sb.from('membros').delete().eq('igreja_id',me.igreja_id).eq('id',e.id);if(r.error)return fail('Não foi possível excluir.');fim()};
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
   const cat=$('#h2').value;let cg=[];
   if(cat=='membro')cg=opts.filter(o=>sel.has(o));
   const v={nome:$('#h1').value.trim(),categoria:cat,cargos:[...new Set(cg)],telefone:$('#h3').value.trim()||null,ativo:n?true:$('#h4').value=='1'};
-  const r=n?await sb.from('membros').insert(v):await sb.from('membros').update(v).eq('id',e.id);
+  const r=n?await sb.from('membros').insert({...v,igreja_id:me.igreja_id}):await sb.from('membros').update(v).eq('igreja_id',me.igreja_id).eq('id',e.id);
   if(r.error)return fail('Não foi possível salvar. Tente de novo.');
   mf=v.ativo?'todos':'inativo';mq='';$('#mq').value='';fim()}}
 
@@ -337,7 +369,7 @@ function pick(opts,sel,done){
  $('#pkok').onclick=()=>{d.remove();done()}}
 
 let pp=null,cc=null;
-async function pessoas(){if(!pp){const[a,b]=await Promise.all([sb.from('membros').select('nome,cargos').eq('categoria','membro').eq('ativo',true).order('nome'),sb.from('convidados').select('nome,igreja').order('nome')]);pp=a.error?[]:a.data;cc=b.error?[]:b.data}return pp}
+async function pessoas(){if(!pp){const[a,b]=await Promise.all([sb.from('membros').select('nome,cargos').eq('igreja_id',me.igreja_id).eq('categoria','membro').eq('ativo',true).order('nome'),sb.from('convidados').select('nome,igreja').eq('igreja_id',me.igreja_id).order('nome')]);pp=a.error?[]:a.data;cc=b.error?[]:b.data}return pp}
 function pickP(cur,done,o){o=o||{};pp=null;
  const d=document.createElement('div');d.className='pk';
  d.innerHTML='<div class="pkb"><div class="pkh"><b>'+(o.eld?'Ancião acompanhante':'Selecionar pessoa')+'</b><button type="button" class="btn sm ghost" id="ppx">Fechar</button></div><input class="srch" id="ppq" placeholder="Buscar" autocomplete="off"><div id="ppl"></div></div>';
@@ -367,7 +399,7 @@ $('#rtabs').onclick=e=>{if(e.target.dataset.k){rt=e.target.dataset.k;relatorios(
 $('#rc').onclick=e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.p!==undefined){rp=+b.dataset.p;relatorios()}else if(b.dataset.o){ro=b.dataset.o;relatorios()}else if(b.dataset.mv){rm=new Date(rm.getFullYear(),rm.getMonth()+ +b.dataset.mv,1);relatorios()}};
 async function rpreg(){
- const r=await sb.from('escalas').select('data,responsavel').eq('tipo','pregador').order('data');
+ const r=await sb.from('escalas').select('data,responsavel').eq('igreja_id',me.igreja_id).eq('tipo','pregador').order('data');
  if(r.error){$('#rc').innerHTML='<p class="empty">Não foi possível carregar o relatório.</p>';return}
  const n=new Date(),hoje=iso(n),lim=rp?iso(new Date(n.getFullYear(),n.getMonth()-rp,n.getDate())):'0000-00-00',M={};
  r.data.forEach(e=>{const m=M[e.responsavel]=M[e.responsavel]||{n:0,ult:'',prox:''};
@@ -379,7 +411,7 @@ async function rpreg(){
  <div class="card"><h3>${L.length} ${L.length==1?'pregador':'pregadores'} no período</h3>${L.length?L.map(([nm,m])=>`<div class="row"><span class="av">${esc(nm.split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div class="t"><b>${esc(nm)}</b><span>${m.n?m.n+(m.n==1?' vez':' vezes')+' · última em '+fd(m.ult):'Ainda não pregou no período'}</span></div>${m.prox?`<span class="tag pend">Escalado ${fd(m.prox)}</span>`:''}</div>`).join(''):'<p class="empty">Nenhuma escala de pregador neste período.</p>'}</div>`}
 async function rmes(){
  const a=iso(rm),b=iso(new Date(rm.getFullYear(),rm.getMonth()+1,1));
- const[x,y]=await Promise.all([sb.from('escalas').select('status').gte('data',a).lt('data',b),sb.from('eventos').select('*').gte('data',a).lt('data',b).order('data').order('hora')]);
+ const[x,y]=await Promise.all([sb.from('escalas').select('status').eq('igreja_id',me.igreja_id).gte('data',a).lt('data',b),sb.from('eventos').select('*').eq('igreja_id',me.igreja_id).gte('data',a).lt('data',b).order('data').order('hora')]);
  if(x.error||y.error){$('#rc').innerHTML='<p class="empty">Não foi possível carregar o relatório.</p>';return}
  const E=y.data,S=x.data,c=t=>E.filter(e=>e.tipo==t).length;
  $('#rc').innerHTML=`<div class="bar"><div class="mn"><button data-mv="-1" aria-label="Mês anterior">‹</button><h2>${rm.toLocaleDateString(LC(),{month:'long',year:'numeric'})}</h2><button data-mv="1" aria-label="Próximo mês">›</button></div></div>
@@ -403,12 +435,12 @@ function lrow(e,tel){const w=norm(tel),es=w.startsWith('54'),n=dd(e.data),p=part
  return `<div class="lm"><div class="row" style="border:0;padding-bottom:8px"><div class="date">${p.w}<b>${p.d}</b></div><div class="t"><b>${esc(e.responsavel)}</b><span>${esc(e.titulo)}${hr}</span></div><span class="tag ${hot?'pend':'b'}">${hot?'Hora de lembrar':quando}</span></div><div class="lbs">${w?`<a class="mini" target="_blank" rel="noopener" href="https://wa.me/${w}?text=${encodeURIComponent(msg).replace(/'/g,'%27')}">WhatsApp</a>`:'<span class="mini" style="color:var(--mut)">Sem telefone</span>'}<button class="mini" data-cp="${e.id}">Copiar mensagem</button>${e.status!='confirmado'?`<button class="mini" data-ok="${e.id}">Marcar confirmado</button>`:'<span class="tag ok">Confirmado</span>'}</div></div>`}
 async function lembretes(){
  const a=new Date(),b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+7);
- const[r,m,c]=await Promise.all([sb.from('escalas').select('*').gte('data',iso(a)).lte('data',iso(b)).order('data').order('hora'),sb.from('membros').select('nome,telefone'),sb.from('convidados').select('nome,telefone')]);
+ const[r,m,c]=await Promise.all([sb.from('escalas').select('*').eq('igreja_id',me.igreja_id).gte('data',iso(a)).lte('data',iso(b)).order('data').order('hora'),sb.from('membros').select('nome,telefone').eq('igreja_id',me.igreja_id),sb.from('convidados').select('nome,telefone').eq('igreja_id',me.igreja_id)]);
  if(r.error){$('#lemb').innerHTML='<p class="empty">Não foi possível carregar.</p>';return}
  const T={};[...(m.data||[]),...(c.data||[])].forEach(x=>{if(x.telefone)T[x.nome.toLowerCase()]=x.telefone});
  $('#lemb').innerHTML=r.data.length?r.data.map(e=>lrow(e,T[e.responsavel.toLowerCase()])).join(''):'<p class="empty">Nenhuma escala nos próximos 7 dias.</p>';
  $$('#lemb [data-cp]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(MSGS[b.dataset.cp]);toast('Mensagem copiada')}catch(x){toast('Não foi possível copiar')}});
- $$('#lemb [data-ok]').forEach(b=>b.onclick=async()=>{b.disabled=true;await sb.from('escalas').update({status:'confirmado'}).eq('id',b.dataset.ok);lembretes()})}
+ $$('#lemb [data-ok]').forEach(b=>b.onclick=async()=>{b.disabled=true;await sb.from('escalas').update({status:'confirmado'}).eq('igreja_id',me.igreja_id).eq('id',b.dataset.ok);lembretes()})}
 
 // doxologia (modelo fixo)
 const DEPS=['Escola Sabatina','Ministério Pessoal','Ministério Jovem','Ministério da Criança','Ministério da Família','Ministério da Mulher','Ministério da Música','Ministério da Comunicação','Ministério da Saúde','Mordomia Cristã','Publicações','Ação Solidária Adventista','Desbravadores','Aventureiros','Diaconia','Recepção','Anciãos','Secretaria','Tesouraria'];
@@ -416,7 +448,7 @@ const TD={sabado:'Culto de sábado',quarta:'Culto de quarta'},DW={sabado:6,quart
 function proxd(t){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate());d.setDate(d.getDate()+((DW[t]-d.getDay()+7)%7));return d}
 async function doxologia(){
  $('#dxl').innerHTML='<p class="empty">Carregando…</p>';
- const r=await sb.from('doxologia_modelos').select('*');
+ const r=await sb.from('doxologia_modelos').select('*').eq('igreja_id',me.igreja_id);
  if(r.error){$('#dxl').innerHTML='<p class="empty">Não foi possível carregar a doxologia.</p>';return}
  mod={};r.data.forEach(x=>mod[x.tipo]=x);
  $('#dxl').innerHTML=['sabado','quarta'].map(t=>{const x=mod[t],it=(x&&x.itens)||[],pd=proxd(t).toLocaleDateString(LC(),{weekday:'long',day:'numeric',month:'long'});
@@ -438,7 +470,7 @@ function editDx(t){const x=mod[t]||{},its=(x.itens||[]).map(i=>({...i}));if(!its
  $('#fm').onsubmit=async ev=>{ev.preventDefault();
   const itens=its.filter(i=>i.atividade&&i.atividade.trim()).map(i=>({hora:i.hora||'',atividade:i.atividade.trim(),departamento:(i.departamento||'').trim(),responsavel:(i.responsavel||'').trim()})).sort((a,c)=>(a.hora||'99')<(c.hora||'99')?-1:1);
   if(!itens.length)return fail('Adicione pelo menos uma parte da programação.');
-  const r=await sb.from('doxologia_modelos').upsert({tipo:t,titulo:$('#d3').value.trim()||null,itens,updated_at:new Date().toISOString()},{onConflict:'igreja_id,tipo'});
+  const r=await sb.from('doxologia_modelos').upsert({tipo:t,titulo:$('#d3').value.trim()||null,itens,updated_at:new Date().toISOString(),igreja_id:me.igreja_id},{onConflict:'igreja_id,tipo'});
   if(r.error)return fail('Não foi possível salvar: '+(r.error.message||'erro desconhecido'));
   $('#md').hidden=true;go('doxologia');toast('Programação salva')}}
 
