@@ -95,6 +95,8 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
  #recovery{min-height:100vh;background:linear-gradient(160deg,#0a1d38,#1d4d86);display:grid;place-items:center;padding:24px;color:var(--ink)}
  #recovery .lg{width:100%;max-width:400px;background:#fff;border-radius:26px;padding:30px 26px;box-shadow:0 24px 60px rgba(0,0,0,.28)}
  #recovery h1{text-align:center;margin:0;font-size:23px}#recovery p{color:var(--mut);font-size:14px}
+
+.samain{max-width:900px;margin:0 auto;padding-bottom:40px}.tag.off{background:#fbe9e7;color:var(--red)}
 </style></head><body>
 
 <section id="login">
@@ -154,6 +156,14 @@ html{scroll-padding-bottom:80px}.bottom button{font-size:11px}
 <div class="sheet" id="sh"><div><i></i><div id="shl"></div></div></div>
 <div class="modal" id="md" hidden><form id="fm"></form></div></div>
 
+<section id="sa" hidden><div class="samain">
+<header class="top"><h1>Administração da plataforma</h1><button class="btn sm ghost" data-out="1">Sair</button></header>
+<div class="page"><p class="lb" id="sa-me"></p>
+<div class="bar"><h2>Igrejas</h2><button class="btn sm" id="sa-new">+ Nova igreja</button></div>
+<div class="card" id="sa-list"></div>
+<p class="lb">Esta área gerencia apenas igrejas e contas de acesso. Não exibe dados de membros, escalas, agenda nem doxologia.</p></div>
+<div class="modal" id="sam" hidden><form id="saf"></form></div></div></section>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const sb=supabase.createClient('https://scimkrlyxjmbyrekloly.supabase.co','sb_publishable_MembKNosEBVekLsfyiCSQA_LF8wCIxc');
@@ -182,7 +192,7 @@ $('#fp').onclick=async()=>{
 let recoveryMode=false;
 sb.auth.onAuthStateChange((event,s)=>{
  if(event==='PASSWORD_RECOVERY'){
-  recoveryMode=true;$('#login').hidden=true;$('#app').hidden=true;$('#recovery').hidden=false;return;
+  recoveryMode=true;$('#login').hidden=true;$('#app').hidden=true;$('#sa').hidden=true;$('#recovery').hidden=false;return;
  }
  if(recoveryMode)return;
  s?enter(s.user):leave();
@@ -196,10 +206,11 @@ $('#rf').onsubmit=async ev=>{
  if(error){$('#re').textContent='Não foi possível alterar a senha: '+error.message;$('#re').hidden=false;return;}
  recoveryMode=false;$('#recovery').hidden=true;$('#login').hidden=false;$('#le').textContent='Senha alterada com sucesso. Entre com sua nova senha.';$('#le').hidden=false;$('#pw').value='';$('#rp').value='';$('#rc').value='';await sb.auth.signOut();
 };
-function leave(){me=null;$('#app').hidden=true;if(!recoveryMode){$('#recovery').hidden=true;$('#login').hidden=false;}$('#pw').value=''}
+function leave(){me=null;$('#app').hidden=true;$('#sa').hidden=true;if(!recoveryMode){$('#recovery').hidden=true;$('#login').hidden=false;}$('#pw').value=''}
 async function enter(u){
  if(recoveryMode)return;
  const{data,error}=await sb.from('profiles').select('nome,papel,igreja_id').eq('id',u.id).maybeSingle();
+ if(!error&&data&&data.papel==='super_admin'&&!data.igreja_id)return enterSuper(u,data);
  if(error||!data||!data.igreja_id){
   await sb.auth.signOut();
   $('#le').textContent='Sua conta ainda não foi vinculada a uma igreja. Fale com o administrador.';
@@ -215,6 +226,81 @@ async function enter(u){
  $('#login').hidden=true;$('#app').hidden=false;
  hello();
  go(location.hash.slice(1)||'inicio')}
+
+// super admin (só igrejas e contas; nenhuma tabela operacional é consultada aqui)
+const SAROLE={admin:'Admin',anciao:'Ancião'},UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let sa=[];
+const saClose=()=>{$('#sam').hidden=true;$('#saf').innerHTML=''};
+const saFail=m=>{const e=$('#sae');if(e){e.textContent=m;e.hidden=false}};
+async function enterSuper(u,p){
+ me=null;$('#login').hidden=true;$('#app').hidden=true;$('#sa').hidden=false;
+ $('#sa-me').textContent='Conectado como '+(p.nome||u.email);
+ await saLoad()}
+async function saLoad(){
+ $('#sa-list').innerHTML='<p class="empty">Carregando…</p>';
+ const r=await sb.rpc('admin_listar_igrejas');
+ if(r.error){$('#sa-list').innerHTML='<p class="empty">Não foi possível carregar as igrejas.</p>';return}
+ sa=r.data||[];
+ $('#sa-list').innerHTML=sa.length?sa.map(i=>`<div class="row" data-ig="${esc(i.igreja_id)}" style="cursor:pointer"><div class="t"><b>${esc(i.nome)}</b><span>${esc(i.codigo)} · ${esc(i.total_usuarios)} usuário(s)${i.administrador_local?' · Admin: '+esc(i.administrador_local):''}</span></div><span class="tag ${i.ativo?'ok':'off'}">${i.ativo?'Ativa':'Suspensa'}</span></div>`).join(''):'<p class="empty">Nenhuma igreja cadastrada.</p>'}
+$('#sa-list').onclick=e=>{const r=e.target.closest('[data-ig]');if(r)saIgreja(r.dataset.ig)};
+$('#sam').onclick=e=>{if(e.target.id=='sam')saClose()};
+$('#sa-new').onclick=()=>{
+ $('#saf').innerHTML=`<h2>Nova igreja</h2><p class="err" id="sae" hidden></p>
+ <label class="field">Nome da igreja<input id="san" maxlength="120" autocomplete="off" required></label>
+ <div class="acts"><button type="button" class="btn ghost" id="sac">Cancelar</button><button class="btn">Criar</button></div>`;
+ $('#sam').hidden=false;$('#sac').onclick=saClose;
+ $('#saf').onsubmit=async ev=>{ev.preventDefault();
+  const nome=$('#san').value.trim();
+  if(nome.length<3)return saFail('Digite o nome da igreja.');
+  ev.submitter&&(ev.submitter.disabled=true);
+  const x=await sb.rpc('admin_criar_igreja',{p_nome:nome});
+  if(x.error){ev.submitter&&(ev.submitter.disabled=false);return saFail(x.error.message||'Não foi possível criar a igreja.')}
+  saClose();toast('Igreja criada');saLoad()}};
+async function saIgreja(id){
+ const i=sa.find(x=>x.igreja_id==id);if(!i)return;
+ $('#saf').innerHTML=`<h2>${esc(i.nome)}</h2>
+ <p class="lb">${esc(i.codigo)} · <span class="tag ${i.ativo?'ok':'off'}">${i.ativo?'Ativa':'Suspensa'}</span></p>
+ <p class="err" id="sae" hidden></p>
+ <div class="card" id="sau"><p class="empty">Carregando usuários…</p></div>
+ <button type="button" class="btn ghost full" id="sav">+ Vincular usuário</button>
+ <button type="button" class="btn ${i.ativo?'del ':''}full" id="sas" style="margin-top:10px">${i.ativo?'Suspender igreja':'Reativar igreja'}</button>
+ <button type="button" class="btn ghost full" id="sac" style="margin-top:10px">Fechar</button>`;
+ $('#saf').onsubmit=e=>e.preventDefault();
+ $('#sam').hidden=false;$('#sac').onclick=saClose;$('#sav').onclick=()=>saVincular(i);
+ $('#sas').onclick=async()=>{
+  const alvo=!i.ativo;
+  if(!confirm(alvo?'Reativar "'+i.nome+'"?':'Suspender "'+i.nome+'"? Ninguém dessa igreja conseguirá entrar nem acessar dados até reativar.'))return;
+  $('#sas').disabled=true;
+  const x=await sb.rpc('admin_definir_status_igreja',{p_igreja_id:i.igreja_id,p_ativo:alvo});
+  if(x.error||x.data!==true){$('#sas').disabled=false;return saFail((x.error&&x.error.message)||'Nenhuma alteração foi feita.')}
+  saClose();toast(alvo?'Igreja reativada':'Igreja suspensa');saLoad()};
+ await saUsers(i)}
+async function saUsers(i){
+ const r=await sb.rpc('admin_listar_usuarios',{p_igreja_id:i.igreja_id});
+ const box=$('#sau');if(!box)return;
+ if(r.error){box.innerHTML='<p class="empty">Não foi possível carregar os usuários.</p>';return}
+ const L=r.data||[];
+ box.innerHTML=L.length?L.map(u=>`<div class="row"><div class="av">${esc((u.nome||u.email||'?').slice(0,2).toUpperCase())}</div><div class="t"><b>${esc(u.nome||u.email)}</b><span>${esc(u.email)} · ${esc(SAROLE[u.papel]||u.papel)}</span></div><button type="button" class="mini" data-u="${esc(u.usuario_id)}" data-p="${u.papel=='admin'?'anciao':'admin'}">${u.papel=='admin'?'Tornar Ancião':'Tornar Admin'}</button></div>`).join(''):'<p class="empty">Nenhum usuário vinculado.</p>';
+ box.onclick=async e=>{const b=e.target.closest('[data-u]');if(!b)return;
+  const novo=b.dataset.p;if(!confirm('Alterar o papel deste usuário para '+SAROLE[novo]+'?'))return;
+  b.disabled=true;
+  const x=await sb.rpc('admin_definir_papel_usuario',{p_usuario_id:b.dataset.u,p_novo_papel:novo});
+  if(x.error||x.data!==true){b.disabled=false;return saFail((x.error&&x.error.message)||'Nenhuma alteração foi feita.')}
+  toast('Papel atualizado');await saLoad();saUsers(i)}}
+function saVincular(i){
+ $('#saf').innerHTML=`<h2>Vincular usuário</h2><p class="lb">${esc(i.nome)}</p><p class="err" id="sae" hidden></p>
+ <label class="field">ID do usuário (User UID)<input id="sau1" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" autocapitalize="off" required></label>
+ <p class="lb">Copie em Supabase → Authentication → Users. A conta precisa já existir.</p>
+ <label class="field">Papel<select id="sau2"><option value="anciao">Ancião</option><option value="admin">Admin local</option></select></label>
+ <div class="acts"><button type="button" class="btn ghost" id="sac">Voltar</button><button class="btn">Vincular</button></div>`;
+ $('#sac').onclick=()=>saIgreja(i.igreja_id);
+ $('#saf').onsubmit=async ev=>{ev.preventDefault();
+  const uid=$('#sau1').value.trim();
+  if(!UUID.test(uid))return saFail('O ID deve ter o formato xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.');
+  ev.submitter&&(ev.submitter.disabled=true);
+  const x=await sb.rpc('admin_vincular_usuario',{p_usuario_id:uid,p_igreja_id:i.igreja_id,p_papel:$('#sau2').value});
+  if(x.error||x.data!==true){ev.submitter&&(ev.submitter.disabled=false);return saFail((x.error&&x.error.message)||'Nenhuma alteração foi feita.')}
+  toast('Usuário vinculado');await saLoad();saIgreja(i.igreja_id)}}
 
 // navegação
 function go(v){if(!['escalas','agenda','membros','relatorios','doxologia'].includes(v))v='inicio';location.hash=v;
